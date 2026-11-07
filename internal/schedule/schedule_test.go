@@ -87,11 +87,11 @@ func TestValidate(t *testing.T) {
 }
 
 type env struct {
-	st      *store.Store
-	fake    *wa.Fake
-	r       *schedule.Runner
-	powered bool
-	errs    []string
+	st                 *store.Store
+	fake               *wa.Fake
+	r                  *schedule.Runner
+	powered, connected bool
+	errs               []string
 }
 
 func newEnv(t *testing.T) *env {
@@ -101,8 +101,8 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	e := &env{st: st, fake: &wa.Fake{}, powered: true}
-	e.r = schedule.NewRunner(st, e.fake, actions.NewRunner(t.TempDir()), func() bool { return e.powered }, slog.New(slog.DiscardHandler))
+	e := &env{st: st, fake: &wa.Fake{}, powered: true, connected: true}
+	e.r = schedule.NewRunner(st, e.fake, actions.NewRunner(t.TempDir()), func() bool { return e.powered }, func() bool { return e.connected }, slog.New(slog.DiscardHandler))
 	e.r.OnError = func(s string) { e.errs = append(e.errs, s) }
 	return e
 }
@@ -175,6 +175,28 @@ func TestTickPoweredOff(t *testing.T) {
 	}
 }
 
+func TestTickWaitsWhileDisconnected(t *testing.T) {
+	e := newEnv(t)
+	e.connected = false
+	due := now.Add(-time.Minute)
+	e.add(t, daily, due)
+	e.r.Tick(context.Background(), now)
+	if len(e.fake.SentSnapshot()) != 0 {
+		t.Fatal("no debía enviar")
+	}
+	if got := e.get(t); got.NextRunAt == nil || !got.NextRunAt.Equal(due) {
+		t.Fatalf("debía quedar vencido: %v", got.NextRunAt)
+	}
+	e.connected = true
+	e.r.Tick(context.Background(), now.Add(2*time.Minute))
+	if len(e.fake.SentSnapshot()) != 1 {
+		t.Fatal("debía enviar al reconectar")
+	}
+	if got := e.get(t); got.NextRunAt == nil || !got.NextRunAt.After(now) {
+		t.Fatal(got.NextRunAt)
+	}
+}
+
 func TestOnceDisablesAfterRun(t *testing.T) {
 	e := newEnv(t)
 	e.add(t, store.ScheduleSpec{Kind: "once", Date: "2026-11-07", At: "09:59"}, now.Add(-time.Minute))
@@ -221,7 +243,7 @@ func TestTickStepFailureSendsPartialAndReports(t *testing.T) {
 func TestTickRecoversPanic(t *testing.T) {
 	e := newEnv(t)
 	e.add(t, daily, now.Add(-time.Minute))
-	e.r = schedule.NewRunner(e.st, e.fake, nil, func() bool { return true }, slog.New(slog.DiscardHandler)) // runner nil → pánico
+	e.r = schedule.NewRunner(e.st, e.fake, nil, func() bool { return true }, func() bool { return true }, slog.New(slog.DiscardHandler)) // runner nil → pánico
 	e.r.Tick(context.Background(), now)
 	if got := e.get(t); got.NextRunAt == nil || !got.NextRunAt.After(now) {
 		t.Fatal("debía avanzar igual")

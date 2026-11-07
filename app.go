@@ -100,7 +100,7 @@ func (a *App) init(ctx context.Context) error {
 	}
 	a.svc = svc
 	a.bot = bot.New(st, svc, actions.NewRunner(paths.FilesDir(a.root)), sticker.New(paths.BinDir(a.root)), a.log)
-	sch := schedule.NewRunner(st, svc, actions.NewRunner(paths.FilesDir(a.root)), a.canSend, a.log)
+	sch := schedule.NewRunner(st, svc, actions.NewRunner(paths.FilesDir(a.root)), func() bool { return a.bot.Power() }, a.waConnected, a.log)
 	sch.OnError = a.bot.ReportError
 	sch.Start(ctx) // termina con ctx al cerrar la app
 	a.mu.Lock()
@@ -117,12 +117,10 @@ func (a *App) init(ctx context.Context) error {
 	return nil
 }
 
-// canSend: el bot está encendido y WhatsApp conectado (condición para que salgan los programados).
-func (a *App) canSend() bool {
+func (a *App) waConnected() bool {
 	a.mu.Lock()
-	connected := a.state.WA == string(wa.StateConnected)
-	a.mu.Unlock()
-	return connected && a.bot.Power()
+	defer a.mu.Unlock()
+	return a.state.WA == string(wa.StateConnected)
 }
 
 func (a *App) shutdown(ctx context.Context) {

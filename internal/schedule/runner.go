@@ -17,18 +17,18 @@ const (
 )
 
 type Runner struct {
-	st      *store.Store
-	client  wa.Client
-	runner  *actions.Runner
-	powered func() bool
-	log     *slog.Logger
+	st        *store.Store
+	client    wa.Client
+	runner    *actions.Runner
+	powered   func() bool // bot encendido
+	connected func() bool // WhatsApp conectado
+	log       *slog.Logger
 	// OnError, si no es nil, recibe el último fallo de un programado (para mostrarlo en la app).
 	OnError func(string)
 }
 
-// powered debe devolver true solo si el bot está encendido y WhatsApp conectado.
-func NewRunner(st *store.Store, client wa.Client, runner *actions.Runner, powered func() bool, log *slog.Logger) *Runner {
-	return &Runner{st: st, client: client, runner: runner, powered: powered, log: log}
+func NewRunner(st *store.Store, client wa.Client, runner *actions.Runner, powered, connected func() bool, log *slog.Logger) *Runner {
+	return &Runner{st: st, client: client, runner: runner, powered: powered, connected: connected, log: log}
 }
 
 // Start ejecuta Tick de inmediato y luego cada 30 s, en una goroutine que termina con ctx.
@@ -75,6 +75,11 @@ func (r *Runner) runOne(ctx context.Context, sc store.Schedule, now time.Time) {
 		}
 	}()
 	late := now.Sub(*sc.NextRunAt)
+	powered := r.powered()
+	// Encendido pero sin conexión: queda vencido y se reintenta en el próximo tick (tope: maxLate).
+	if late <= maxLate && powered && !r.connected() {
+		return
+	}
 	// Se avanza antes de enviar: si algo falla o se cuelga, no se repite en el próximo tick.
 	if next, ok := NextRun(sc.Spec, now); ok {
 		if err := r.st.SetNextRun(sc.ID, &next); err != nil {
@@ -88,7 +93,7 @@ func (r *Runner) runOne(ctx context.Context, sc store.Schedule, now time.Time) {
 			return
 		}
 	}
-	if late > maxLate || !r.powered() {
+	if late > maxLate || !powered {
 		r.log.Info("programado: omitido", "name", sc.Name, "late", late)
 		return
 	}
