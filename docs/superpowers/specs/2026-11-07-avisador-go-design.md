@@ -33,11 +33,11 @@ Reescribir el bot de WhatsApp "Avisador" (hoy Node.js + whatsapp-web.js + Chrome
 | Base de datos | SQLite vía `modernc.org/sqlite` (Go puro, sin CGO) | Sesión de whatsmeow + datos de la app en un archivo. |
 | Ventana | Wails v2 + WebView2 | Ventana nativa con UI en HTML/JS embebida en el `.exe`; sin CGO en Windows. |
 | Frontend | HTML + CSS + JS sin framework ni build con npm | Cero toolchain extra; los assets se embeben con `embed`. |
-| Sticker imagen | `github.com/HugoSmits86/nativewebp` (Go puro) + `golang.org/x/image` | WebP 512×512 sin dependencias nativas. |
+| Sticker imagen y animado | `github.com/gen2brain/webp` (libwebp en WASM, sin CGO) + `golang.org/x/image` | WebP con pérdida (q80) y animado; reemplaza a img2webp. |
 | Sticker video | `ffmpeg.exe` descargado bajo demanda a `datos\bin\` | No inflar el `.exe`; solo se baja si alguien pide un sticker de video. |
-| Horarios | `github.com/robfig/cron/v3` | Diario, días de semana, cada N minutos. |
+| Horarios | Función propia `NextRun` + chequeo cada 30 s | cron no soporta "una vez"; es poco código y testeable. |
 | Autostart | Registro `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`golang.org/x/sys/windows/registry`) | Sin permisos de administrador. |
-| Bandeja | Menú de bandeja de Wails / `getlantern/systray` si Wails no alcanza | Cerrar ventana ≠ apagar bot. |
+| Bandeja | `github.com/energye/systray` | Wails v2 no trae bandeja. Cerrar ventana ≠ apagar bot. |
 
 ## Estructura de carpetas
 
@@ -157,5 +157,5 @@ Secciones en barra lateral:
 ## Riesgos
 
 - whatsmeow, como toda integración no oficial, puede romperse con cambios de WhatsApp y existe riesgo de bloqueo del número. Recomendado probar primero con un número secundario.
-- `nativewebp`: si la calidad o el tamaño de los stickers de imagen no alcanzan (WhatsApp limita a 100 KB estático), se usa ffmpeg también para imágenes.
+- `gen2brain/webp` (WASM) puede ser lento en videos largos; los perfiles de compresión limitan los cuadros (máx. 10 s × 10 fps).
 - Windows 10 sin WebView2: la app muestra un mensaje con el enlace de instalación del runtime oficial de Microsoft.
