@@ -6,15 +6,18 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
 	"time"
 
+	"github.com/energye/systray"
 	"github.com/skip2/go-qrcode"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"avisador/internal/actions"
+	"avisador/internal/autostart"
 	"avisador/internal/bot"
 	"avisador/internal/paths"
 	"avisador/internal/schedule"
@@ -59,6 +62,7 @@ var errNotStarted = errors.New("la app no pudo arrancar; revisá el error en Ini
 func (a *App) startup(ctx context.Context) {
 	defer close(a.ready)
 	a.ctx = ctx
+	go a.runTray()
 	a.root = paths.Root()
 	a.log = slog.New(slog.DiscardHandler)
 	if err := a.init(ctx); err != nil {
@@ -67,7 +71,27 @@ func (a *App) startup(ctx context.Context) {
 		a.state.FatalError = err.Error()
 		a.mu.Unlock()
 		a.emit()
+		return
 	}
+	// Carpeta movida o pendrive en otra letra: la entrada de inicio automático sigue al .exe.
+	if as, err := autostartFor(); err != nil {
+		a.log.Error("autostart: ruta del exe", "err", err)
+	} else if changed, err := as.FixPath(); err != nil {
+		a.log.Error("autostart: corregir ruta", "err", err)
+	} else if changed {
+		a.log.Info("autostart: ruta corregida", "exe", as.ExePath)
+	}
+}
+
+func autostartFor() (autostart.Autostart, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return autostart.Autostart{}, err
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	return autostart.Autostart{ExePath: exe}, nil
 }
 
 func (a *App) init(ctx context.Context) error {
@@ -125,6 +149,7 @@ func (a *App) waConnected() bool {
 
 func (a *App) shutdown(ctx context.Context) {
 	<-a.ready
+	systray.Quit() // idempotente; saca el ícono también si se cierra por otra vía (cierre de sesión)
 	if a.svc != nil {
 		a.svc.Stop()
 	}
@@ -171,7 +196,11 @@ func (a *App) snapshot() StateDTO {
 	return s
 }
 
-func (a *App) emit() { runtime.EventsEmit(a.ctx, "state", a.snapshot()) }
+func (a *App) emit() {
+	s := a.snapshot()
+	updateTray(s.Power)
+	runtime.EventsEmit(a.ctx, "state", s)
+}
 
 func (a *App) GetState() StateDTO {
 	<-a.ready
@@ -358,4 +387,31 @@ func (a *App) ListChats() ([]wa.Chat, error) {
 	ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
 	defer cancel()
 	return a.svc.ListChats(ctx)
+}
+
+func (a *App) GetAutostart() (bool, error) {
+	<-a.ready
+	as, err := autostartFor()
+	if err != nil {
+		return false, err
+	}
+	return as.Enabled()
+}
+
+func (a *App) SetAutostart(on bool) error {
+	<-a.ready
+	as, err := autostartFor()
+	if err != nil {
+		return err
+	}
+	if on {
+		err = as.Enable()
+	} else {
+		err = as.Disable()
+	}
+	if err != nil {
+		return errors.New("no se pudo cambiar el inicio con Windows: " + err.Error())
+	}
+	a.log.Info("autostart", "on", on)
+	return nil
 }

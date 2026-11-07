@@ -16,6 +16,15 @@ export async function mount(container) {
       <div class="page-head"><div><h1>Ajustes</h1></div></div>
       <h3 class="section-label">Comandos del sistema</h3>
       <div class="stack" data-sys><div class="empty"><div class="spinner" role="status" aria-label="Cargando"></div></div></div>
+      <h3 class="section-label">Inicio</h3>
+      <section class="card card-row">
+        <div class="grow">
+          <h3 id="autostart-label">Iniciar con Windows</h3>
+          <span class="muted">Avisador arranca minimizado en la bandeja al iniciar sesión.</span>
+          <span class="error" data-auto-err role="alert"></span>
+        </div>
+        <button class="switch" role="switch" aria-checked="false" aria-labelledby="autostart-label" data-auto disabled></button>
+      </section>
       <h3 class="section-label">Carpeta de datos</h3>
       <section class="card card-row">
         <div class="grow">
@@ -29,6 +38,25 @@ export async function mount(container) {
     </div>`;
   el.querySelector('[data-folder]').onclick = () =>
     call('OpenDataDir').catch((ex) => (el.querySelector('[data-folder-err]').textContent = errText(ex)));
+
+  const auto = el.querySelector('[data-auto]');
+  const autoErr = el.querySelector('[data-auto-err]');
+  call('GetAutostart').then((on) => {
+    auto.setAttribute('aria-checked', String(on));
+    auto.disabled = false;
+  }).catch((ex) => (autoErr.textContent = errText(ex)));
+  auto.onclick = async () => {
+    const on = auto.getAttribute('aria-checked') !== 'true';
+    autoErr.textContent = '';
+    auto.disabled = true;
+    try {
+      await call('SetAutostart', on);
+      auto.setAttribute('aria-checked', String(on));
+    } catch (ex) {
+      autoErr.textContent = errText(ex);
+    }
+    auto.disabled = false;
+  };
 
   const box = el.querySelector('[data-sys]');
   let cmds, users;

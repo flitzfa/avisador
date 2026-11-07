@@ -178,6 +178,7 @@ h3 { font: 600 14px/20px var(--font); }
 .switch[aria-checked="true"]::after { background: var(--accent-text); transform: translateX(20px); }
 .switch[aria-checked="true"]:active::after { transform: translateX(17px); }
 .switch:focus-visible { border-radius: 10px; }
+.switch:disabled { opacity: .5; pointer-events: none; }
 
 .stack { display: grid; gap: 16px; }
 .field { display: grid; gap: 6px; }
