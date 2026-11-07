@@ -7,14 +7,14 @@ Avisador es un bot de WhatsApp para Windows. Lo abrís con doble clic, escaneás
 ## Cómo empezar
 
 1. Hacé doble clic en `Avisador.exe`.
-2. Seguí el asistente: te pide tu número y te muestra un QR.
+2. Seguí el asistente: te pide tu nombre y tu número de WhatsApp (sos el dueño del bot) y te muestra un QR.
 3. En el teléfono: WhatsApp > Dispositivos vinculados > Vincular un dispositivo, y escaneá el QR.
 
-Si cerrás la ventana, el bot sigue funcionando en la bandeja del sistema (junto al reloj). Para cerrarlo del todo usá "Salir" en el menú de ese ícono. Si abrís el .exe de nuevo, te muestra la ventana que ya estaba abierta.
+Si cerrás la ventana, el bot sigue funcionando en la bandeja del sistema (junto al reloj). El menú de ese ícono tiene Abrir, Encender bot / Apagar bot y Salir; para cerrarlo del todo usá "Salir". Si abrís el .exe de nuevo, te muestra la ventana que ya estaba abierta.
 
 ## Usarlo desde un pendrive
 
-Todo se guarda al lado del `.exe`, en la carpeta `datos\`. Copiá la carpeta completa (el `.exe` y `datos\`) a un pendrive u otra PC y abre ya conectado, con tus usuarios y comandos. Si la carpeta no se puede escribir (pendrive protegido, carpeta de solo lectura), el bot te muestra un error.
+Todo se guarda al lado del `.exe`, en la carpeta `datos\`. Copiá la carpeta completa (el `.exe` y `datos\`) a un pendrive u otra PC y se abre ya conectado a WhatsApp, con tus usuarios y comandos. Si la carpeta no se puede escribir (pendrive protegido, carpeta de solo lectura), el bot te muestra un error.
 
 ## Regalarlo
 
@@ -56,11 +56,11 @@ Mandan los pasos que armes a un chat elegido: una sola vez (fecha y hora), todos
 
 ## Inicio con Windows y bandeja
 
-En la configuración podés activar que el bot arranque con Windows. Arranca minimizado en la bandeja, sin abrir la ventana. Si movés el `.exe` de lugar, la ruta se corrige sola la próxima vez que lo abras.
+En Ajustes, activá "Iniciar con Windows". Arranca minimizado en la bandeja, sin abrir la ventana. Si movés el `.exe` de lugar, la ruta se corrige sola la próxima vez que lo abras.
 
 ## Importar del bot anterior
 
-Si venías usando el bot viejo (Node), en la app elegí "Importar" y seleccioná su `data\config.json`: trae usuarios y comandos.
+Si venías usando el bot viejo (Node): en Ajustes › Bot anterior, tocá "Importar del bot anterior…" y elegí su `datanfig.json`. Trae usuarios y comandos.
 
 ## Dónde están tus datos
 
@@ -79,7 +79,7 @@ Avisador usa una integración **no oficial** de WhatsApp (whatsmeow). WhatsApp p
 
 ## Para desarrolladores
 
-- Requisitos: Go 1.24 o más y la CLI de Wails v2. No hace falta npm: el frontend es HTML/JS plano en `frontend/dist`.
+- Requisitos: Go 1.27.3 (la versión que pide `go.mod`) y la CLI de Wails v2. No hace falta npm: el frontend es HTML/JS plano en `frontend/dist`.
 - Tests: `go test ./...` (y `go vet ./...`).
 - Compilar: `wails build -clean -trimpath -webview2 browser -ldflags "-s -w"` genera `build\bin\Avisador.exe` (29.677.568 bytes, unos 28 MB). Con `-webview2 browser`, si falta WebView2 en la PC abre la página de descarga de Microsoft.
 - `AVISADOR_ROOT`: carpeta de datos alternativa (útil con `wails dev` y en tests).
