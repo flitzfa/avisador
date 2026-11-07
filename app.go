@@ -16,6 +16,7 @@ import (
 	"avisador/internal/actions"
 	"avisador/internal/bot"
 	"avisador/internal/paths"
+	"avisador/internal/sticker"
 	"avisador/internal/store"
 	"avisador/internal/wa"
 )
@@ -69,7 +70,7 @@ func (a *App) startup(ctx context.Context) {
 
 func (a *App) init(ctx context.Context) error {
 	data := paths.DataDir(a.root)
-	for _, d := range []string{data, paths.FilesDir(a.root)} {
+	for _, d := range []string{data, paths.FilesDir(a.root), paths.BinDir(a.root)} {
 		if err := paths.EnsureWritable(d); err != nil {
 			return err
 		}
@@ -96,7 +97,7 @@ func (a *App) init(ctx context.Context) error {
 		return err
 	}
 	a.svc = svc
-	a.bot = bot.New(st, svc, actions.NewRunner(paths.FilesDir(a.root)), nil, a.log) // StickerMaker: Task 7
+	a.bot = bot.New(st, svc, actions.NewRunner(paths.FilesDir(a.root)), sticker.New(paths.BinDir(a.root)), a.log)
 	a.mu.Lock()
 	a.state.NeedsSetup = owner == nil
 	a.mu.Unlock()

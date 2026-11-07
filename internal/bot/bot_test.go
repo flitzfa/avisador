@@ -278,3 +278,46 @@ func TestScopeBestMatchSilences(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+type okStk struct{}
+
+func (okStk) FromImage([]byte) ([]byte, error)                  { return []byte("img"), nil }
+func (okStk) FromVideo(context.Context, []byte) ([]byte, error) { return []byte("vid"), nil }
+
+func TestStickerReplies(t *testing.T) {
+	e := newEnv(t, okStk{})
+	e.user(t, "Dueño", "5491100000000", true)
+	e.fk.Media = []byte("x")
+	send := func(k wa.MediaKind) {
+		m := msg("5491100000000", "!sticker")
+		m.Media = k
+		e.b.Handle(context.Background(), m)
+	}
+	send("other")
+	if got := e.texts(); len(got) != 1 || !strings.Contains(got[0], "Solo puedo hacer stickers") {
+		t.Fatal(got)
+	}
+	send(wa.MediaImage)
+	send(wa.MediaVideo)
+	var plain, anim int
+	var texts []string
+	for _, s := range e.fk.SentSnapshot() {
+		switch s.Kind {
+		case "sticker":
+			plain++
+		case "sticker-animated":
+			anim++
+		case "text":
+			texts = append(texts, s.Text)
+		}
+	}
+	if plain != 1 || anim != 1 || len(texts) != 2 || !strings.Contains(texts[1], "Haciendo el sticker") {
+		t.Fatal(plain, anim, texts)
+	}
+	e.fk.Media = make([]byte, 64<<20+1)
+	send(wa.MediaImage)
+	got := e.texts()
+	if !strings.Contains(got[len(got)-1], "muy grande") {
+		t.Fatal(got)
+	}
+}

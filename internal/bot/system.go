@@ -2,12 +2,17 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
+	"avisador/internal/sticker"
 	"avisador/internal/store"
 	"avisador/internal/wa"
 )
+
+const maxMediaBytes = 64 << 20
 
 var systemOrder = []string{"echo", "sticker", "help"}
 
@@ -32,8 +37,12 @@ func (b *Bot) handleSticker(ctx context.Context, m *wa.Incoming) {
 		b.reply(ctx, m, "Mandá o citá una imagen o video con !sticker")
 		return
 	}
+	if m.Media != wa.MediaImage && m.Media != wa.MediaVideo && m.Media != wa.MediaGif {
+		b.reply(ctx, m, "Solo puedo hacer stickers de imágenes o videos")
+		return
+	}
 	fail := func() { b.reply(ctx, m, "⚠️ No pude hacer el sticker.") }
-	if b.stk == nil || (m.Media != wa.MediaImage && m.Media != wa.MediaVideo && m.Media != wa.MediaGif) {
+	if b.stk == nil {
 		fail()
 		return
 	}
@@ -43,16 +52,27 @@ func (b *Bot) handleSticker(ctx context.Context, m *wa.Incoming) {
 		fail()
 		return
 	}
+	if len(data) > maxMediaBytes {
+		b.reply(ctx, m, "El archivo es muy grande (máx. 64 MB)")
+		return
+	}
 	var webp []byte
 	animated := m.Media != wa.MediaImage
 	if animated {
-		webp, err = b.stk.FromVideo(ctx, data)
+		b.reply(ctx, m, "⏳ Haciendo el sticker…")
+		vctx, cancel := context.WithTimeout(ctx, 120*time.Second)
+		defer cancel()
+		webp, err = b.stk.FromVideo(vctx, data)
 	} else {
 		webp, err = b.stk.FromImage(data)
 	}
 	if err != nil {
 		b.log.Warn("sticker: conversión", "err", err)
-		fail()
+		if errors.Is(err, sticker.ErrSetup) {
+			b.reply(ctx, m, "⚠️ No pude preparar el conversor de video, probá más tarde.")
+		} else {
+			fail()
+		}
 		return
 	}
 	if err := b.client.SendSticker(ctx, m.ChatJID, webp, animated, m); err != nil {
