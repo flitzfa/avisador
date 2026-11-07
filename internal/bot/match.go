@@ -2,6 +2,7 @@ package bot
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -10,12 +11,6 @@ import (
 
 	"avisador/internal/store"
 )
-
-var SystemAliases = map[string][]string{
-	"echo":    {"!mensaje", "!decir"},
-	"sticker": {"!sticker", "!stk"},
-	"help":    {"!ayuda", "!help"},
-}
 
 func Normalize(s string) string {
 	return strings.ToLower(strings.TrimSpace(norm.NFC.String(s)))
@@ -67,15 +62,16 @@ func MatchTrigger(text string, c store.Command) (string, bool) {
 	return "", false
 }
 
-func ValidateTrigger(trigger string, existing []store.Command, selfID int64) error {
+// ValidateTrigger revisa un disparador de Mis comandos contra los alias efectivos de los integrados y los demás comandos.
+func ValidateTrigger(trigger string, systems []EffectiveSystem, existing []store.Command, selfID int64) error {
 	nt := Normalize(trigger)
 	if nt == "" {
 		return errors.New("el disparador no puede estar vacío")
 	}
-	for _, as := range SystemAliases {
-		for _, a := range as {
+	for _, sc := range systems {
+		for _, a := range sc.Aliases {
 			if Normalize(a) == nt {
-				return errors.New("ese disparador lo usa un comando del sistema")
+				return fmt.Errorf(`ese disparador lo usa el comando integrado "%s"`, sc.Name)
 			}
 		}
 	}

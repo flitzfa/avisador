@@ -145,11 +145,18 @@ func (s *Store) DeleteCommand(id int64) error {
 	return tx.Commit()
 }
 
+// SystemCommand guarda un comando integrado. Los campos de texto vacíos/ausentes usan el
+// valor por defecto (ver bot.SystemDefs), así un JSON viejo sin ellos sigue valiendo.
 type SystemCommand struct {
 	ID           string
 	Enabled      bool
 	AllowAll     bool
 	AllowUserIDs []int64
+	Name         string            `json:",omitempty"`
+	Description  string            `json:",omitempty"`
+	Aliases      []string          `json:",omitempty"`
+	Scope        string            `json:",omitempty"` // "" = "both"
+	Texts        map[string]string `json:",omitempty"`
 }
 
 func (s *Store) GetSystemCommand(id string) (SystemCommand, error) {

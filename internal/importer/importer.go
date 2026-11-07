@@ -85,12 +85,18 @@ func Import(st *store.Store, configJSON []byte) (Result, error) {
 		ids[u.ID] = nu.ID
 		r.Users++
 	}
-	for _, id := range bot.SystemOrder {
+	for _, d := range bot.SystemDefs {
+		id := d.ID
 		c, ok := cfg.Commands[id]
 		if !ok {
 			continue
 		}
-		sc := store.SystemCommand{ID: id, Enabled: c.Enabled}
+		sc, err := st.GetSystemCommand(id) // conserva nombre, disparadores y textos ya editados
+		if err != nil {
+			r.Notes = append(r.Notes, id+": "+err.Error())
+			continue
+		}
+		sc.Enabled = c.Enabled
 		sc.AllowAll, sc.AllowUserIDs = allow(c.Allow, ids, id, &r)
 		if err := st.SaveSystemCommand(sc); err != nil {
 			r.Notes = append(r.Notes, id+": "+err.Error())
@@ -100,9 +106,13 @@ func Import(st *store.Store, configJSON []byte) (Result, error) {
 	if err != nil {
 		return r, err
 	}
+	systems, err := bot.LoadSystems(st)
+	if err != nil {
+		return r, err
+	}
 	for _, c := range cfg.Custom {
 		trig := strings.TrimSpace(c.Trigger)
-		if err := bot.ValidateTrigger(trig, cmds, 0); err != nil {
+		if err := bot.ValidateTrigger(trig, systems, cmds, 0); err != nil {
 			r.Skipped++
 			r.Notes = append(r.Notes, trig+": "+err.Error())
 			continue
@@ -131,4 +141,3 @@ func normOrRaw(p string) string {
 	}
 	return p
 }
-

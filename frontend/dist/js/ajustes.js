@@ -1,11 +1,4 @@
-import { call, esc, errText, allowHTML, readAllow } from './api.js';
-
-// Fijos (ver bot.SystemAliases): el primer alias es el que se muestra.
-const SYSTEM = {
-  echo: ['Repetir mensaje', ['!mensaje', '!decir'], 'El bot repite lo que escribas después del comando.'],
-  sticker: ['Hacer sticker', ['!sticker', '!stk'], 'Convierte una imagen o video en sticker. Mandalo como texto de la foto o respondiendo a una.'],
-  help: ['Ver la ayuda', ['!ayuda', '!help'], 'Lista los comandos que puede usar quien pregunta.'],
-};
+import { call, errText } from './api.js';
 
 let el = null;
 
@@ -14,8 +7,11 @@ export async function mount(container) {
   el.innerHTML = `
     <div class="page">
       <div class="page-head"><div><h1>Ajustes</h1></div></div>
-      <h3 class="section-label">Comandos del sistema</h3>
-      <div class="stack" data-sys><div class="empty"><div class="spinner" role="status" aria-label="Cargando"></div></div></div>
+      <h3 class="section-label">Comandos integrados</h3>
+      <section class="card card-row">
+        <span class="grow">Los comandos integrados ahora se editan en Comandos › Integrados.</span>
+        <button class="btn" data-gocmd>Ir a Comandos</button>
+      </section>
       <h3 class="section-label">Inicio</h3>
       <section class="card card-row">
         <div class="grow">
@@ -47,6 +43,8 @@ export async function mount(container) {
         <div data-imp-res hidden></div>
       </section>
     </div>`;
+  // Pasa por el menú para reusar la navegación de main.js.
+  el.querySelector('[data-gocmd]').onclick = () => document.querySelector('.nav-item[data-route="comandos"]')?.click();
   const impRes = el.querySelector('[data-imp-res]');
   el.querySelector('[data-imp]').onclick = async () => {
     const err = el.querySelector('[data-imp-err]');
@@ -94,53 +92,4 @@ export async function mount(container) {
     }
     auto.disabled = false;
   };
-
-  const box = el.querySelector('[data-sys]');
-  let cmds, users;
-  try {
-    [cmds, users] = await Promise.all([call('ListSystemCommands'), call('ListUsers')]);
-  } catch (ex) {
-    box.innerHTML = `<p class="alert" role="alert">${esc(errText(ex))}</p>`;
-    return;
-  }
-  users ||= [];
-  box.innerHTML = (cmds || []).map((c) => {
-    const [name, aliases, desc] = SYSTEM[c.ID] || [c.ID, [], ''];
-    return `
-      <section class="card stack sys-card" data-id="${esc(c.ID)}">
-        <div class="card-row">
-          <div class="grow">
-            <h3 id="sys-${esc(c.ID)}">${esc(name)} <span class="cmd-meta">${aliases.map((a) => `<code>${esc(a)}</code>`).join(' ')}</span></h3>
-            <span class="muted">${esc(desc)}</span>
-          </div>
-          <button class="switch" role="switch" aria-checked="${c.Enabled}" aria-labelledby="sys-${esc(c.ID)}" data-en></button>
-        </div>
-        ${allowHTML('sys-' + c.ID, c.AllowAll, c.AllowUserIDs, users)}
-        <p class="error" data-err role="alert"></p>
-      </section>`;
-  }).join('');
-
-  const byId = Object.fromEntries((cmds || []).map((c) => [c.ID, c]));
-  box.querySelectorAll('.sys-card').forEach((card) => {
-    const c = byId[card.dataset.id];
-    const save = async () => {
-      const err = card.querySelector('[data-err]');
-      err.textContent = '';
-      try {
-        await call('SaveSystemCommand', c);
-      } catch (ex) {
-        err.textContent = errText(ex);
-      }
-    };
-    const sw = card.querySelector('[data-en]');
-    sw.onclick = () => {
-      c.Enabled = !c.Enabled;
-      sw.setAttribute('aria-checked', String(c.Enabled));
-      save();
-    };
-    card.querySelector('[data-allow]').onchange = (e) => {
-      Object.assign(c, readAllow(e.currentTarget));
-      save();
-    };
-  });
 }

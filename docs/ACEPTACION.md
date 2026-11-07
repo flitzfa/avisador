@@ -12,3 +12,4 @@ Hacela con un número de prueba.
 - [ ] Apagá la PC con mensajes pendientes (ej. un `!ayuda`) y al prender: el bot no responde mensajes viejos.
 - [ ] Sticker de video con una conexión lenta (la primera vez descarga ~92 MB).
 - [ ] Abrir `Avisador.exe` por segunda vez trae al frente la ventana que ya estaba abierta.
+- [ ] Cambiar el disparador de !sticker a !s en Comandos › Integrados y comprobar que !s funciona y el viejo no

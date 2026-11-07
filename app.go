@@ -345,7 +345,7 @@ func (a *App) PickFile() (string, error) {
 	return importFile(src, paths.FilesDir(a.root))
 }
 
-func (a *App) ListSystemCommands() ([]store.SystemCommand, error) {
+func (a *App) ListSystemCommands() ([]SystemCommandDTO, error) {
 	<-a.ready
 	if a.st == nil {
 		return nil, errNotStarted
@@ -359,6 +359,15 @@ func (a *App) SaveSystemCommand(c store.SystemCommand) error {
 		return errNotStarted
 	}
 	return saveSystemCommand(a.st, c)
+}
+
+// ResetSystemCommand vuelve un integrado a sus valores por defecto (conserva activado y permisos).
+func (a *App) ResetSystemCommand(id string) error {
+	<-a.ready
+	if a.st == nil {
+		return errNotStarted
+	}
+	return resetSystemCommand(a.st, id)
 }
 
 func (a *App) ListSchedules() ([]store.Schedule, error) {

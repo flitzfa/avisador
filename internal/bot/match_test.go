@@ -28,19 +28,24 @@ func TestMatchTrigger(t *testing.T) {
 
 func TestValidateTrigger(t *testing.T) {
 	ex := []store.Command{{ID: 1, Trigger: "!Hola"}}
+	sys := []bot.EffectiveSystem{
+		bot.Effective(store.SystemCommand{ID: "sticker"}),
+		bot.Effective(store.SystemCommand{ID: "help", Name: "Stickers", Aliases: []string{"!s"}}),
+	}
 	cases := []struct {
 		trig string
 		self int64
 		want string
 	}{
 		{"  ", 0, "el disparador no puede estar vacío"},
-		{"!STK", 0, "ese disparador lo usa un comando del sistema"},
+		{"!STK", 0, `ese disparador lo usa el comando integrado "Hacer sticker"`},
+		{"!s", 0, `ese disparador lo usa el comando integrado "Stickers"`},
 		{"!hola", 0, "ya existe un comando con ese disparador"},
 		{"!hola", 1, ""},
 		{"!nuevo", 0, ""},
 	}
 	for _, c := range cases {
-		err := bot.ValidateTrigger(c.trig, ex, c.self)
+		err := bot.ValidateTrigger(c.trig, sys, ex, c.self)
 		got := ""
 		if err != nil {
 			got = err.Error()

@@ -20,7 +20,9 @@ Todo se guarda al lado del `.exe`, en la carpeta `datos\`. Copiá la carpeta com
 
 Copiá **solo** `Avisador.exe`, sin `datos\`. La otra persona lo abre y arranca limpio: sin tu sesión de WhatsApp, usuarios ni comandos.
 
-## Comandos del sistema
+## Comandos integrados
+
+Vienen con el bot y se editan en **Comandos › Integrados**: nombre, descripción, disparadores, si está activado, quién lo puede usar, dónde responde (privados, grupos o ambos) y los textos que contesta (con `{nombre}`, `{texto}`, `{fecha}`, `{hora}`). No se pueden borrar ni cambiar lo que hacen; "Restaurar por defecto" los deja como venían (sin tocar activado ni permisos). Los disparadores por defecto son:
 
 | Comando | Qué hace |
 |---|---|

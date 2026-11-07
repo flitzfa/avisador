@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"avisador/internal/actions"
 	"avisador/internal/bot"
@@ -23,7 +25,11 @@ func saveCommand(st *store.Store, c store.Command) (store.Command, error) {
 	if err != nil {
 		return c, err
 	}
-	if err := bot.ValidateTrigger(c.Trigger, existing, c.ID); err != nil {
+	systems, err := bot.LoadSystems(st)
+	if err != nil {
+		return c, err
+	}
+	if err := bot.ValidateTrigger(c.Trigger, systems, existing, c.ID); err != nil {
 		return c, err
 	}
 	if c.Name == "" {
@@ -44,21 +50,146 @@ func saveCommand(st *store.Store, c store.Command) (store.Command, error) {
 	return c, nil
 }
 
-func listSystemCommands(st *store.Store) ([]store.SystemCommand, error) {
-	out := make([]store.SystemCommand, 0, len(bot.SystemOrder))
-	for _, id := range bot.SystemOrder {
-		c, err := st.GetSystemCommand(id)
-		if err != nil {
-			return nil, err
+type SystemTextDTO struct{ Key, Label, Default, Value string }
+
+// SystemCommandDTO es lo que ve la UI de un integrado: los valores efectivos más los defaults.
+type SystemCommandDTO struct {
+	ID                              string
+	Enabled, AllowAll               bool
+	AllowUserIDs                    []int64
+	Name, Description               string
+	Aliases                         []string
+	Scope                           string
+	Texts                           []SystemTextDTO
+	DefaultName, DefaultDescription string
+	DefaultAliases                  []string
+}
+
+func listSystemCommands(st *store.Store) ([]SystemCommandDTO, error) {
+	systems, err := bot.LoadSystems(st)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SystemCommandDTO, 0, len(systems))
+	for i, e := range systems {
+		d := bot.SystemDefs[i]
+		dto := SystemCommandDTO{ID: e.ID, Enabled: e.Enabled, AllowAll: e.AllowAll, AllowUserIDs: e.AllowUserIDs,
+			Name: e.Name, Description: e.Description, Aliases: e.Aliases, Scope: e.Scope,
+			DefaultName: d.Name, DefaultDescription: d.Description, DefaultAliases: d.Aliases}
+		for _, t := range d.Texts {
+			dto.Texts = append(dto.Texts, SystemTextDTO{t.Key, t.Label, t.Default, e.Texts[t.Key]})
 		}
-		out = append(out, c)
+		out = append(out, dto)
 	}
 	return out, nil
 }
 
+// saveSystemCommand guarda lo que manda la UI: exige al menos un disparador.
 func saveSystemCommand(st *store.Store, c store.SystemCommand) error {
-	if !slices.Contains(bot.SystemOrder, c.ID) {
-		return fmt.Errorf("comando del sistema desconocido: %s", c.ID)
+	if _, ok := bot.SystemDefFor(c.ID); !ok {
+		return fmt.Errorf("comando integrado desconocido: %s", c.ID)
+	}
+	var aliases []string
+	for _, a := range c.Aliases {
+		if a = strings.TrimSpace(a); a != "" {
+			aliases = append(aliases, a)
+		}
+	}
+	if len(aliases) == 0 {
+		return errors.New("agregá al menos un disparador")
+	}
+	c.Aliases = aliases
+	return storeSystemCommand(st, c)
+}
+
+// resetSystemCommand vuelve todo al default salvo Enabled y permisos.
+func resetSystemCommand(st *store.Store, id string) error {
+	if _, ok := bot.SystemDefFor(id); !ok {
+		return fmt.Errorf("comando integrado desconocido: %s", id)
+	}
+	c, err := st.GetSystemCommand(id)
+	if err != nil {
+		return err
+	}
+	return storeSystemCommand(st, store.SystemCommand{ID: id, Enabled: c.Enabled, AllowAll: c.AllowAll, AllowUserIDs: c.AllowUserIDs})
+}
+
+// storeSystemCommand valida los valores efectivos y guarda vacío lo que coincide con el default,
+// así "Restaurar" y "no tocado" quedan iguales.
+func storeSystemCommand(st *store.Store, c store.SystemCommand) error {
+	d, _ := bot.SystemDefFor(c.ID)
+	c.Name, c.Description = strings.TrimSpace(c.Name), strings.TrimSpace(c.Description)
+	if utf8.RuneCountInString(c.Name) > 60 {
+		return errors.New("el nombre es muy largo (máx. 60 caracteres)")
+	}
+	if c.Scope == "" {
+		c.Scope = "both"
+	}
+	if !slices.Contains([]string{"private", "groups", "both"}, c.Scope) {
+		return errors.New("elegí dónde responde")
+	}
+	texts := map[string]string{} // solo las claves conocidas; las demás se descartan
+	for _, t := range d.Texts {
+		v := strings.TrimSpace(c.Texts[t.Key])
+		if utf8.RuneCountInString(v) > 1000 {
+			return errors.New("el texto es muy largo (máx. 1000 caracteres)")
+		}
+		if v != "" && v != t.Default {
+			texts[t.Key] = v
+		}
+	}
+	seen := map[string]bool{}
+	for _, a := range bot.Effective(c).Aliases {
+		if strings.ContainsFunc(a, unicode.IsSpace) {
+			return fmt.Errorf("el disparador no puede tener espacios: %s", a)
+		}
+		if utf8.RuneCountInString(a) > 30 {
+			return errors.New("el disparador es muy largo (máx. 30 caracteres)")
+		}
+		n := bot.Normalize(a)
+		if seen[n] {
+			return fmt.Errorf("el disparador %s está repetido", n)
+		}
+		seen[n] = true
+	}
+	systems, err := bot.LoadSystems(st)
+	if err != nil {
+		return err
+	}
+	for _, o := range systems {
+		if o.ID == c.ID {
+			continue
+		}
+		for _, a := range o.Aliases {
+			if seen[bot.Normalize(a)] {
+				return fmt.Errorf(`ese disparador ya lo usa el comando integrado "%s"`, o.Name)
+			}
+		}
+	}
+	cmds, err := st.ListCommands()
+	if err != nil {
+		return err
+	}
+	for _, cm := range cmds {
+		if seen[bot.Normalize(cm.Trigger)] {
+			return errors.New("ya existe un comando con ese disparador")
+		}
+	}
+	if c.Name == d.Name {
+		c.Name = ""
+	}
+	if c.Description == d.Description {
+		c.Description = ""
+	}
+	if slices.Equal(c.Aliases, d.Aliases) {
+		c.Aliases = nil
+	}
+	if c.Scope == "both" {
+		c.Scope = ""
+	}
+	c.Texts = nil
+	if len(texts) > 0 {
+		c.Texts = texts
 	}
 	return st.SaveSystemCommand(c)
 }

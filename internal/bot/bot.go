@@ -85,16 +85,20 @@ func (b *Bot) Handle(ctx context.Context, m *wa.Incoming) {
 		b.log.Error("usuarios", "err", err)
 		return
 	}
-	// Sistema primero.
-	for _, id := range SystemOrder {
-		for _, a := range SystemAliases[id] {
+	// Integrados primero; si el alias coincide pero no corresponde (pausado, alcance, permiso), silencio.
+	systems, err := LoadSystems(b.st)
+	if err != nil {
+		b.log.Error("integrados", "err", err)
+		return
+	}
+	for _, sc := range systems {
+		for _, a := range sc.Aliases {
 			rest, ok := MatchTrigger(m.Text, store.Command{Trigger: a, Match: "exact"})
 			if !ok {
 				continue
 			}
-			sc, err := b.st.GetSystemCommand(id)
-			if err == nil && sc.Enabled && allowed(users, m.SenderPhone, sc.AllowAll, sc.AllowUserIDs) {
-				b.handleSystem(ctx, id, rest, m)
+			if sc.Enabled && !outOfScope(sc.Scope, m.IsGroup) && allowed(users, m.SenderPhone, sc.AllowAll, sc.AllowUserIDs) {
+				b.handleSystem(ctx, sc, rest, m, actions.BaseVars(senderName(users, m.SenderPhone, m.SenderName), rest, time.Now()))
 			}
 			return
 		}
@@ -119,19 +123,13 @@ func (b *Bot) Handle(ctx context.Context, m *wa.Incoming) {
 		if !ok {
 			continue
 		}
-		if (c.Scope == "private" && m.IsGroup) || (c.Scope == "groups" && !m.IsGroup) {
+		if outOfScope(c.Scope, m.IsGroup) {
 			return
 		}
 		if !allowed(users, m.SenderPhone, c.AllowAll, c.AllowUserIDs) {
 			return
 		}
-		name := m.SenderName
-		for _, u := range users {
-			if m.SenderPhone != "" && store.PhonesMatch(u.Phone, m.SenderPhone) {
-				name = u.Name
-			}
-		}
-		outs, err := b.runner.Run(ctx, c.Steps, actions.BaseVars(name, rest, time.Now()))
+		outs, err := b.runner.Run(ctx, c.Steps, actions.BaseVars(senderName(users, m.SenderPhone, m.SenderName), rest, time.Now()))
 		b.send(ctx, m, outs)
 		if err != nil {
 			b.reply(ctx, m, FailText)
