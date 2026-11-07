@@ -1,0 +1,81 @@
+import { call, esc, errText, allowHTML, readAllow } from './api.js';
+
+// Fijos (ver bot.SystemAliases): el primer alias es el que se muestra.
+const SYSTEM = {
+  echo: ['Repetir mensaje', ['!mensaje', '!decir'], 'El bot repite lo que escribas después del comando.'],
+  sticker: ['Hacer sticker', ['!sticker', '!stk'], 'Convierte una imagen o video en sticker. Mandalo como texto de la foto o respondiendo a una.'],
+  help: ['Ver la ayuda', ['!ayuda', '!help'], 'Lista los comandos que puede usar quien pregunta.'],
+};
+
+let el = null;
+
+export async function mount(container) {
+  el = container;
+  el.innerHTML = `
+    <div class="page">
+      <div class="page-head"><div><h1>Ajustes</h1></div></div>
+      <h3 class="section-label">Comandos del sistema</h3>
+      <div class="stack" data-sys><div class="empty"><div class="spinner" role="status" aria-label="Cargando"></div></div></div>
+      <h3 class="section-label">Carpeta de datos</h3>
+      <section class="card card-row">
+        <div class="grow">
+          <span>La base, los archivos de los comandos y el registro se guardan en la carpeta <b>datos</b>, junto al programa.</span>
+          <span class="error" data-folder-err role="alert"></span>
+        </div>
+        <button class="btn" data-folder>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6V15a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1H10L8.5 5h-5a1 1 0 0 0-1 1Z"/></svg>
+          Abrir</button>
+      </section>
+    </div>`;
+  el.querySelector('[data-folder]').onclick = () =>
+    call('OpenDataDir').catch((ex) => (el.querySelector('[data-folder-err]').textContent = errText(ex)));
+
+  const box = el.querySelector('[data-sys]');
+  let cmds, users;
+  try {
+    [cmds, users] = await Promise.all([call('ListSystemCommands'), call('ListUsers')]);
+  } catch (ex) {
+    box.innerHTML = `<p class="alert" role="alert">${esc(errText(ex))}</p>`;
+    return;
+  }
+  users ||= [];
+  box.innerHTML = (cmds || []).map((c) => {
+    const [name, aliases, desc] = SYSTEM[c.ID] || [c.ID, [], ''];
+    return `
+      <section class="card stack sys-card" data-id="${esc(c.ID)}">
+        <div class="card-row">
+          <div class="grow">
+            <h3 id="sys-${esc(c.ID)}">${esc(name)} <span class="cmd-meta">${aliases.map((a) => `<code>${esc(a)}</code>`).join(' ')}</span></h3>
+            <span class="muted">${esc(desc)}</span>
+          </div>
+          <button class="switch" role="switch" aria-checked="${c.Enabled}" aria-labelledby="sys-${esc(c.ID)}" data-en></button>
+        </div>
+        ${allowHTML('sys-' + c.ID, c.AllowAll, c.AllowUserIDs, users)}
+        <p class="error" data-err role="alert"></p>
+      </section>`;
+  }).join('');
+
+  const byId = Object.fromEntries((cmds || []).map((c) => [c.ID, c]));
+  box.querySelectorAll('.sys-card').forEach((card) => {
+    const c = byId[card.dataset.id];
+    const save = async () => {
+      const err = card.querySelector('[data-err]');
+      err.textContent = '';
+      try {
+        await call('SaveSystemCommand', c);
+      } catch (ex) {
+        err.textContent = errText(ex);
+      }
+    };
+    const sw = card.querySelector('[data-en]');
+    sw.onclick = () => {
+      c.Enabled = !c.Enabled;
+      sw.setAttribute('aria-checked', String(c.Enabled));
+      save();
+    };
+    card.querySelector('[data-allow]').onchange = (e) => {
+      Object.assign(c, readAllow(e.currentTarget));
+      save();
+    };
+  });
+}

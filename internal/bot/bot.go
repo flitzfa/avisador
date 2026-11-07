@@ -80,7 +80,7 @@ func (b *Bot) Handle(ctx context.Context, m *wa.Incoming) {
 		return
 	}
 	// Sistema primero.
-	for _, id := range systemOrder {
+	for _, id := range SystemOrder {
 		for _, a := range SystemAliases[id] {
 			rest, ok := MatchTrigger(m.Text, store.Command{Trigger: a, Match: "exact"})
 			if !ok {

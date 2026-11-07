@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/skip2/go-qrcode"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -237,4 +238,72 @@ func (a *App) DeleteUser(id int64) error {
 func (a *App) OpenDataDir() error {
 	<-a.ready
 	return exec.Command("explorer.exe", paths.DataDir(a.root)).Start()
+}
+
+func (a *App) ListCommands() ([]store.Command, error) {
+	<-a.ready
+	if a.st == nil {
+		return nil, errNotStarted
+	}
+	return a.st.ListCommands()
+}
+
+func (a *App) SaveCommand(c store.Command) (store.Command, error) {
+	<-a.ready
+	if a.st == nil {
+		return c, errNotStarted
+	}
+	return saveCommand(a.st, c)
+}
+
+func (a *App) DeleteCommand(id int64) error {
+	<-a.ready
+	if a.st == nil {
+		return errNotStarted
+	}
+	return a.st.DeleteCommand(id)
+}
+
+// TestCommand corre el borrador (sin guardarlo) como si lo mandara el dueño.
+func (a *App) TestCommand(c store.Command, text string) ([]actions.Output, error) {
+	<-a.ready
+	if a.bot == nil {
+		return nil, errNotStarted
+	}
+	name := "Vos"
+	if o, err := a.st.Owner(); err == nil && o != nil {
+		name = o.Name
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+	defer cancel()
+	return a.bot.Simulate(ctx, c, text, name)
+}
+
+// PickFile copia el archivo elegido a datos\archivos y devuelve su nombre relativo ("" si se cancela).
+func (a *App) PickFile() (string, error) {
+	<-a.ready
+	if a.st == nil {
+		return "", errNotStarted
+	}
+	src, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{Title: "Elegir archivo para el comando"})
+	if err != nil || src == "" {
+		return "", err
+	}
+	return importFile(src, paths.FilesDir(a.root))
+}
+
+func (a *App) ListSystemCommands() ([]store.SystemCommand, error) {
+	<-a.ready
+	if a.st == nil {
+		return nil, errNotStarted
+	}
+	return listSystemCommands(a.st)
+}
+
+func (a *App) SaveSystemCommand(c store.SystemCommand) error {
+	<-a.ready
+	if a.st == nil {
+		return errNotStarted
+	}
+	return saveSystemCommand(a.st, c)
 }

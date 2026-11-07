@@ -14,7 +14,7 @@ import (
 
 const maxMediaBytes = 64 << 20
 
-var systemOrder = []string{"echo", "sticker", "help"}
+var SystemOrder = []string{"echo", "sticker", "help"}
 
 var systemNames = map[string]string{"echo": "Repetir mensaje", "sticker": "Hacer sticker", "help": "Ver esta ayuda"}
 
@@ -84,7 +84,7 @@ func (b *Bot) handleSticker(ctx context.Context, m *wa.Incoming) {
 func (b *Bot) HelpText(phone string) string {
 	users, _ := b.st.ListUsers()
 	var lines []string
-	for _, id := range systemOrder {
+	for _, id := range SystemOrder {
 		sc, err := b.st.GetSystemCommand(id)
 		if err == nil && sc.Enabled && allowed(users, phone, sc.AllowAll, sc.AllowUserIDs) {
 			lines = append(lines, fmt.Sprintf("• %s — %s", SystemAliases[id][0], systemNames[id]))

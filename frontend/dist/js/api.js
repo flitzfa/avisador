@@ -64,3 +64,23 @@ export function openModal({ title, html, ok = 'Aceptar', cancel = 'Cancelar', da
 
 export const confirmModal = (title, text, ok, danger = true) =>
   openModal({ title, html: `<p class="muted">${esc(text)}</p>`, ok, danger });
+
+// allowHTML/readAllow: "Todos" o casillas por usuario. El dueño siempre puede, así que su casilla va fija.
+export const allowHTML = (prefix, allowAll, ids, users) => `
+  <fieldset class="allow" data-allow="${esc(prefix)}">
+    <legend class="label">Quién puede usarlo</legend>
+    <label class="radio"><input type="radio" name="${esc(prefix)}-all" value="1" ${allowAll ? 'checked' : ''}> Todos</label>
+    <label class="radio"><input type="radio" name="${esc(prefix)}-all" value="0" ${allowAll ? '' : 'checked'}> Solo estas personas</label>
+    <div class="allow-users" ${allowAll ? 'hidden' : ''}>
+      ${users.length ? users.map((u) => `
+        <label class="check-row"><input type="checkbox" value="${u.ID}" ${u.IsOwner || (ids || []).includes(u.ID) ? 'checked' : ''} ${u.IsOwner ? 'disabled' : ''}>
+          ${esc(u.Name)}${u.IsOwner ? ' <span class="small">(dueño, siempre puede)</span>' : ''}</label>`).join('') : '<p class="small">No hay usuarios cargados. Agregalos en Usuarios.</p>'}
+    </div>
+  </fieldset>`;
+
+export function readAllow(fs) {
+  const all = fs.querySelector('input[type=radio]:checked').value === '1';
+  fs.querySelector('.allow-users').hidden = all;
+  const ids = all ? [] : [...fs.querySelectorAll('.allow-users input:checked:not(:disabled)')].map((i) => +i.value);
+  return { AllowAll: all, AllowUserIDs: ids };
+}

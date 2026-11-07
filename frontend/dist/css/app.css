@@ -241,6 +241,72 @@ h3 { font: 600 14px/20px var(--font); }
 .placeholder { display: grid; place-items: center; min-height: 60vh; text-align: center; gap: 8px; color: var(--text-2); }
 .placeholder svg { width: 48px; height: 48px; fill: none; stroke: var(--text-3); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
 
+/* ---------- Formularios extra ---------- */
+.field .label, .allow legend { font-weight: 600; }
+select.input { padding-right: 8px; }
+.input.area { height: auto; min-height: 34px; padding: 7px 11px; resize: vertical; font: inherit; line-height: 20px; }
+.input.area:focus { padding-bottom: 6px; }
+.mono, code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; }
+code { background: var(--hover); border-radius: 4px; padding: 0 5px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grow { flex: 1; min-width: 0; }
+.allow { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
+.allow legend { padding: 0; margin-bottom: 6px; }
+.radio, .check-row { display: flex; align-items: center; gap: 8px; }
+.radio input, .check-row input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.allow-users { display: grid; gap: 6px; padding: 4px 0 0 24px; }
+.form-foot { display: flex; gap: 8px; align-items: center; }
+.badge.off { background: var(--hover); color: var(--text-2); }
+
+/* ---------- Comandos ---------- */
+.page-wide { max-width: 1120px; }
+.cmd-layout { display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: start; }
+.cmd-list { padding: 6px; display: grid; gap: 2px; position: sticky; top: 0; max-height: calc(100vh - 160px); overflow-y: auto; }
+.cmd-item {
+  display: grid; gap: 2px; width: 100%; padding: 8px 12px; text-align: left;
+  border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; cursor: default; position: relative;
+}
+.cmd-item:hover { background: var(--hover); }
+.cmd-item[aria-current="true"] { background: var(--hover); }
+.cmd-item[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--accent); }
+.cmd-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-meta { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; font-weight: 400; }
+.editor-head { display: flex; align-items: center; gap: 12px; }
+.editor-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.step-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.step-card { border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--surface-2); padding: 12px 14px 14px; display: grid; gap: 12px; }
+.step-head { display: flex; align-items: center; gap: 10px; }
+.step-head h3 { flex: 1; }
+.step-icon { font-size: 18px; line-height: 1; }
+.step-tools { display: flex; gap: 2px; }
+.opt-row { display: flex; gap: 6px; align-items: flex-start; }
+.opt-row .input { flex: 1; }
+.file-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.http-row { display: flex; gap: 12px; }
+.http-row .field:first-child { width: 96px; }
+.add-step { position: relative; margin-top: 10px; }
+.menu { position: absolute; z-index: 5; top: 36px; left: 0; min-width: 220px; padding: 4px; display: grid; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow); }
+.menu-item { display: flex; gap: 10px; align-items: center; height: 34px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: default; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--hover); }
+.vars { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
+.chip { height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: 12px/1 "Cascadia Mono", Consolas, monospace; cursor: default; }
+.chip:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+.test-row { display: flex; gap: 8px; }
+.chat { display: grid; gap: 6px; padding: 12px; border-radius: var(--r-lg); background: var(--surface-2); border: 1px solid var(--border); }
+.bubble { max-width: 80%; padding: 7px 11px; border-radius: 10px; white-space: pre-wrap; word-break: break-word; user-select: text; display: grid; gap: 4px; }
+.bubble.me { justify-self: end; background: var(--accent-soft); }
+.bubble.bot { justify-self: start; background: var(--surface); border: 1px solid var(--border); }
+.bubble.bad { justify-self: start; background: var(--bad-soft); color: var(--bad); border: 1px solid var(--border); }
+.bubble .caption { color: var(--text-2); }
+
+@media (max-width: 900px) {
+  .cmd-layout { grid-template-columns: 1fr; }
+  .cmd-list { position: static; max-height: 220px; }
+  .grid-2 { grid-template-columns: 1fr; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

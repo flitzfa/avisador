@@ -1,6 +1,8 @@
 import { call, onState, esc } from './api.js';
 import * as inicio from './inicio.js';
 import * as usuarios from './usuarios.js';
+import * as comandos from './comandos.js';
+import * as ajustes from './ajustes.js';
 import * as wizard from './wizard.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,15 +19,17 @@ const soon = (title, text) => ({
 const routes = {
   inicio,
   usuarios,
-  comandos: soon('Comandos', 'Acá vas a crear las respuestas automáticas del bot.'),
+  comandos,
   programados: soon('Programados', 'Acá vas a programar mensajes para enviar solos.'),
-  ajustes: soon('Ajustes', 'Inicio automático, importar del bot anterior y más.'),
+  ajustes,
 };
 
 let current = null;
 let state = null;
 
-function go(name) {
+// go cambia de sección; si la actual tiene cambios sin guardar, canLeave() pregunta antes.
+async function go(name) {
+  if (current?.canLeave && !(await current.canLeave())) return;
   current = routes[name];
   document.querySelectorAll('.nav-item').forEach((b) =>
     b.dataset.route === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));

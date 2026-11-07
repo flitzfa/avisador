@@ -7,11 +7,19 @@ import (
 	"avisador/internal/store"
 )
 
-var errDupPhone = errors.New("ya existe un usuario con ese número")
+var (
+	errDupPhone   = errors.New("ya existe un usuario con ese número")
+	errDupTrigger = errors.New("ya existe un comando con ese disparador")
+)
 
 // friendlyErr traduce la violación UNIQUE del driver (en inglés) al mensaje de la UI.
 func friendlyErr(err error) error {
-	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+	switch {
+	case err == nil:
+		return nil
+	case strings.Contains(err.Error(), "UNIQUE constraint failed: commands.trigger"):
+		return errDupTrigger
+	case strings.Contains(err.Error(), "UNIQUE constraint failed"):
 		return errDupPhone
 	}
 	return err
