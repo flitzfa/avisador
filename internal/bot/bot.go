@@ -55,6 +55,9 @@ func (b *Bot) LastError() string {
 	return b.lastErr
 }
 
+// ReportError deja un aviso en LastError (lo usan los programados).
+func (b *Bot) ReportError(s string) { b.setErr(s) }
+
 func (b *Bot) setErr(s string) {
 	b.mu.Lock()
 	b.lastErr = s

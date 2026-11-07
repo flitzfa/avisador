@@ -90,7 +90,7 @@ function fieldsHTML(st, i) {
 }
 
 // renderSteps dibuja y mantiene la lista de pasos; muta steps en el lugar y llama onChange() en cada cambio.
-export function renderSteps(container, steps, onChange) {
+export function renderSteps(container, steps, onChange, { hideVars = [] } = {}) {
   let lastField = null;
 
   const draw = () => {
@@ -119,7 +119,7 @@ export function renderSteps(container, steps, onChange) {
       </div>
       <div class="vars">
         <span class="small">Variables (se insertan donde está el cursor):</span>
-        ${VARS.map(([v, d]) => `<button type="button" class="chip" data-chip="${v}" title="${esc(d)}" aria-label="Insertar ${v}: ${esc(d)}">${v}</button>`).join('')}
+        ${VARS.filter(([v]) => !hideVars.includes(v)).map(([v, d]) => `<button type="button" class="chip" data-chip="${v}" title="${esc(d)}" aria-label="Insertar ${v}: ${esc(d)}">${v}</button>`).join('')}
       </div>`;
     lastField = null;
   };

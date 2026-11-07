@@ -2,25 +2,18 @@ import { call, onState, esc } from './api.js';
 import * as inicio from './inicio.js';
 import * as usuarios from './usuarios.js';
 import * as comandos from './comandos.js';
+import * as programados from './programados.js';
 import * as ajustes from './ajustes.js';
 import * as wizard from './wizard.js';
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
 
-const soon = (title, text) => ({
-  mount(el) {
-    el.innerHTML = `<div class="page"><div class="placeholder"><div>
-      <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="10" width="32" height="28" rx="6"/><path d="M16 22h16M16 28h10"/></svg>
-      <h2>${esc(title)}</h2><p>${esc(text)}</p><p class="small">Próximamente</p></div></div></div>`;
-  },
-});
-
 const routes = {
   inicio,
   usuarios,
   comandos,
-  programados: soon('Programados', 'Acá vas a programar mensajes para enviar solos.'),
+  programados,
   ajustes,
 };
 

@@ -17,6 +17,7 @@ import (
 	"avisador/internal/actions"
 	"avisador/internal/bot"
 	"avisador/internal/paths"
+	"avisador/internal/schedule"
 	"avisador/internal/sticker"
 	"avisador/internal/store"
 	"avisador/internal/wa"
@@ -99,6 +100,9 @@ func (a *App) init(ctx context.Context) error {
 	}
 	a.svc = svc
 	a.bot = bot.New(st, svc, actions.NewRunner(paths.FilesDir(a.root)), sticker.New(paths.BinDir(a.root)), a.log)
+	sch := schedule.NewRunner(st, svc, actions.NewRunner(paths.FilesDir(a.root)), a.canSend, a.log)
+	sch.OnError = a.bot.ReportError
+	sch.Start(ctx) // termina con ctx al cerrar la app
 	a.mu.Lock()
 	a.state.NeedsSetup = owner == nil
 	a.mu.Unlock()
@@ -111,6 +115,14 @@ func (a *App) init(ctx context.Context) error {
 	}
 	a.emit()
 	return nil
+}
+
+// canSend: el bot está encendido y WhatsApp conectado (condición para que salgan los programados).
+func (a *App) canSend() bool {
+	a.mu.Lock()
+	connected := a.state.WA == string(wa.StateConnected)
+	a.mu.Unlock()
+	return connected && a.bot.Power()
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -307,4 +319,45 @@ func (a *App) SaveSystemCommand(c store.SystemCommand) error {
 		return errNotStarted
 	}
 	return saveSystemCommand(a.st, c)
+}
+
+func (a *App) ListSchedules() ([]store.Schedule, error) {
+	<-a.ready
+	if a.st == nil {
+		return nil, errNotStarted
+	}
+	return a.st.ListSchedules()
+}
+
+func (a *App) SaveSchedule(s store.Schedule) (store.Schedule, error) {
+	<-a.ready
+	if a.st == nil {
+		return s, errNotStarted
+	}
+	return saveSchedule(a.st, s, time.Now())
+}
+
+func (a *App) DeleteSchedule(id int64) error {
+	<-a.ready
+	if a.st == nil {
+		return errNotStarted
+	}
+	return a.st.DeleteSchedule(id)
+}
+
+// ListChats devuelve grupos y contactos para elegir el destino de un programado.
+func (a *App) ListChats() ([]wa.Chat, error) {
+	<-a.ready
+	if a.svc == nil {
+		return nil, errNotStarted
+	}
+	a.mu.Lock()
+	connected := a.state.WA == string(wa.StateConnected)
+	a.mu.Unlock()
+	if !connected {
+		return nil, errors.New("WhatsApp no está conectado")
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
+	defer cancel()
+	return a.svc.ListChats(ctx)
 }

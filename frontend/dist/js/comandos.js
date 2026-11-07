@@ -23,7 +23,7 @@ export const newCommand = () => ({
 });
 
 // normalize copia un comando del backend y rellena los null que manda Go (slices vacíos, Config faltante).
-function normalize(c) {
+export function normalize(c) {
   const d = JSON.parse(JSON.stringify(c));
   d.AllowUserIDs = d.AllowUserIDs || [];
   d.Steps = (d.Steps || []).map((s) => {
