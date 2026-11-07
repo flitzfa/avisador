@@ -25,6 +25,7 @@ type Incoming struct {
 	FromMe      bool
 	Text        string    // conversation / extendedText / caption
 	Media       MediaKind // del mensaje, o del citado si el mensaje no trae media
+	Size        int64     // bytes del media según WhatsApp (FileLength); 0 si no se sabe
 
 	raw *events.Message
 	dl  whatsmeow.DownloadableMessage // media a descargar (propia o citada)
@@ -127,6 +128,9 @@ func newIncoming(ev *events.Message, lookup func(types.JID) (types.JID, error)) 
 		if ci := contextOf(ev.Message); ci != nil {
 			in.Media, in.dl = mediaOf(ci.QuotedMessage)
 		}
+	}
+	if fl, ok := in.dl.(interface{ GetFileLength() uint64 }); ok {
+		in.Size = int64(fl.GetFileLength())
 	}
 	return in
 }

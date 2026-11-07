@@ -9,3 +9,6 @@ Hacela con un número de prueba.
 - [ ] Un mensaje programado se envía.
 - [ ] El inicio con Windows (autostart) funciona: arranca en la bandeja.
 - [ ] Abrir desde un pendrive con protección contra escritura (o carpeta de solo lectura): muestra el error de `datos\` no escribible.
+- [ ] Apagá la PC con mensajes pendientes (ej. un `!ayuda`) y al prender: el bot no responde mensajes viejos.
+- [ ] Sticker de video con una conexión lenta (la primera vez descarga ~92 MB).
+- [ ] Abrir `Avisador.exe` por segunda vez trae al frente la ventana que ya estaba abierta.

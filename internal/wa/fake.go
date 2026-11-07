@@ -18,6 +18,8 @@ type Fake struct {
 	Sent  []FakeSent
 	Media []byte
 	Chats []Chat
+
+	Downloads int // llamadas a DownloadMedia
 }
 
 func (f *Fake) record(s FakeSent, q *Incoming) {
@@ -58,6 +60,7 @@ func (f *Fake) SendSticker(_ context.Context, chat string, webp []byte, animated
 func (f *Fake) DownloadMedia(_ context.Context, _ *Incoming) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.Downloads++
 	if f.Media == nil {
 		return nil, errors.New("fake: sin media")
 	}

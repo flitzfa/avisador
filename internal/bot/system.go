@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"avisador/internal/sticker"
 	"avisador/internal/store"
@@ -46,6 +45,10 @@ func (b *Bot) handleSticker(ctx context.Context, m *wa.Incoming) {
 		fail()
 		return
 	}
+	if m.Size > maxMediaBytes { // antes de descargar; el chequeo de abajo cubre Size desconocido (0)
+		b.reply(ctx, m, "El archivo es muy grande (máx. 64 MB)")
+		return
+	}
 	data, err := b.client.DownloadMedia(ctx, m)
 	if err != nil {
 		b.log.Warn("sticker: descarga", "err", err)
@@ -60,9 +63,8 @@ func (b *Bot) handleSticker(ctx context.Context, m *wa.Incoming) {
 	animated := m.Media != wa.MediaImage
 	if animated {
 		b.reply(ctx, m, "⏳ Haciendo el sticker…")
-		vctx, cancel := context.WithTimeout(ctx, 120*time.Second)
-		defer cancel()
-		webp, err = b.stk.FromVideo(vctx, data)
+		webp, err = b.stk.FromVideo(ctx, data) // FromVideo aplica su propio plazo de conversión
+
 	} else {
 		webp, err = b.stk.FromImage(data)
 	}

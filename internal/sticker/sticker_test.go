@@ -4,12 +4,16 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,6 +105,38 @@ func TestFromVideo(t *testing.T) {
 		t.Fatal(err, len(anim.Image))
 	}
 	t.Logf("webp animado: %d bytes, %d cuadros", len(out), len(anim.Image))
+}
+
+func TestFromImageRejectsHugeDimensions(t *testing.T) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	b := buf.Bytes()
+	// IHDR: firma(8) + largo(4) + "IHDR"(4) → ancho en [16:20], alto en [20:24], CRC en [29:33].
+	binary.BigEndian.PutUint32(b[16:], 20000)
+	binary.BigEndian.PutUint32(b[20:], 20000)
+	binary.BigEndian.PutUint32(b[29:], crc32.ChecksumIEEE(b[12:29]))
+	_, err := (&sticker.Maker{}).FromImage(b)
+	if err == nil || !strings.Contains(err.Error(), "demasiado grande") {
+		t.Fatal(err)
+	}
+}
+
+func TestFFmpegInstallIgnoresCallerCancel(t *testing.T) {
+	var dlErr error
+	m := &sticker.Maker{BinDir: t.TempDir(), Download: func(ctx context.Context) (string, error) {
+		dlErr = ctx.Err()
+		return "", errors.New("corte de prueba")
+	}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // el plazo del llamador ya venció
+	if _, err := sticker.EnsureFFmpeg(m, ctx); !errors.Is(err, sticker.ErrSetup) {
+		t.Fatal(err)
+	}
+	if dlErr != nil {
+		t.Fatal("la descarga heredó la cancelación:", dlErr)
+	}
 }
 
 func TestFFmpegHashMismatch(t *testing.T) {

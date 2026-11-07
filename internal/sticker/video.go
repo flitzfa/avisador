@@ -65,6 +65,8 @@ func (m *Maker) FromVideo(ctx context.Context, data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(ctx, ConvertTimeout) // el plazo corre recién después de tener ffmpeg
+	defer cancel()
 	dir, err := os.MkdirTemp("", "avisador-stk-")
 	if err != nil {
 		return nil, err

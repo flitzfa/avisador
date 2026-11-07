@@ -320,4 +320,13 @@ func TestStickerReplies(t *testing.T) {
 	if !strings.Contains(got[len(got)-1], "muy grande") {
 		t.Fatal(got)
 	}
+	// Size declarado > 64 MB: se rechaza sin descargar.
+	before := e.fk.Downloads
+	m := msg("5491100000000", "!sticker")
+	m.Media, m.Size = wa.MediaVideo, 65<<20
+	e.b.Handle(context.Background(), m)
+	got = e.texts()
+	if !strings.Contains(got[len(got)-1], "muy grande") || e.fk.Downloads != before {
+		t.Fatal(got, e.fk.Downloads, before)
+	}
 }

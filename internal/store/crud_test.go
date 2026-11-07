@@ -157,6 +157,14 @@ func TestScheduleSpecRoundTrip(t *testing.T) {
 	if list[0].NextRunAt != nil {
 		t.Fatal("esperaba nil")
 	}
+	s.SetNextRun(sc.ID, &tm)
+	if err := s.DisableSchedule(sc.ID); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = s.ListSchedules()
+	if list[0].Enabled || list[0].NextRunAt != nil || len(list[0].Steps) != 1 || list[0].Name != "S" {
+		t.Fatalf("%+v", list[0])
+	}
 	if err := s.DeleteSchedule(sc.ID); err != nil {
 		t.Fatal(err)
 	}

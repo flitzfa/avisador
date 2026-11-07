@@ -163,15 +163,13 @@ func (r *Runner) http(ctx context.Context, s store.Step, v Vars) error {
 	if resp.StatusCode >= 400 {
 		return fmt.Errorf("la URL respondió %d", resp.StatusCode)
 	}
+	res := strings.TrimSpace(string(data))
 	if c.JSONPath != "" {
-		res, err := JSONPath(data, c.JSONPath)
-		if err != nil {
+		if res, err = JSONPath(data, c.JSONPath); err != nil {
 			return err
 		}
-		v["resultado"] = res
-		return nil
 	}
-	rs := []rune(strings.TrimSpace(string(data)))
+	rs := []rune(res)
 	if len(rs) > 2000 {
 		rs = rs[:2000]
 	}

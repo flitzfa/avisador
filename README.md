@@ -14,7 +14,7 @@ Si cerrás la ventana, el bot sigue funcionando en la bandeja del sistema (junto
 
 ## Usarlo desde un pendrive
 
-Todo se guarda al lado del `.exe`, en la carpeta `datos\`. Copiá la carpeta completa (el `.exe` y `datos\`) a un pendrive u otra PC y se abre ya conectado a WhatsApp, con tus usuarios y comandos. Si la carpeta no se puede escribir (pendrive protegido, carpeta de solo lectura), el bot te muestra un error.
+Todo se guarda al lado del `.exe`, en la carpeta `datos\`. Copiá la carpeta completa (el `.exe` y `datos\`) a un pendrive u otra PC y se abre ya conectado a WhatsApp, con tus usuarios y comandos. Si la carpeta no se puede escribir (pendrive protegido, carpeta de solo lectura), el bot te muestra un error. El componente de la ventana (WebView2) guarda una pequeña caché en la carpeta de usuario de Windows de cada PC.
 
 ## Regalarlo
 

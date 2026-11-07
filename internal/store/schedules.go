@@ -114,3 +114,9 @@ func (s *Store) SetNextRun(id int64, t *time.Time) error {
 	_, err := s.db.Exec(`UPDATE schedules SET next_run_at=? WHERE id=?`, nextText(t), id)
 	return err
 }
+
+// DisableSchedule apaga un programado ("una vez" ya ejecutado) sin reescribir sus pasos.
+func (s *Store) DisableSchedule(id int64) error {
+	_, err := s.db.Exec(`UPDATE schedules SET enabled=0, next_run_at=NULL WHERE id=?`, id)
+	return err
+}

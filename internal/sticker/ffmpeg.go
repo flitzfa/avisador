@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -43,10 +44,13 @@ func (m *Maker) ensureFFmpeg(ctx context.Context) (string, error) {
 	dlMu.Lock()
 	defer dlMu.Unlock()
 	p := filepath.Join(m.BinDir, "ffmpeg.exe")
-	if _, err := os.Stat(p); err == nil {
+	if _, err := os.Stat(p); err == nil { // re-chequeo bajo el lock: otro llamador pudo haberlo instalado
 		return p, nil
 	}
-	if err := m.install(ctx, p); err != nil {
+	// La descarga (~92 MB) tiene su propio plazo: no hereda el timeout de la conversión.
+	ictx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Minute)
+	defer cancel()
+	if err := m.install(ictx, p); err != nil {
 		return "", fmt.Errorf("%w: %v", ErrSetup, err)
 	}
 	return p, nil

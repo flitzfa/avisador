@@ -45,6 +45,9 @@ type App struct {
 	svc  *wa.Service
 	bot  *bot.Bot
 
+	schCancel context.CancelFunc
+	schDone   <-chan struct{}
+
 	// ready se cierra al terminar startup (éxito o error fatal); OnStartup corre en su
 	// propia goroutine, así que todo método llamado desde JS espera primero <-a.ready.
 	ready chan struct{}
@@ -126,7 +129,8 @@ func (a *App) init(ctx context.Context) error {
 	a.bot = bot.New(st, svc, actions.NewRunner(paths.FilesDir(a.root)), sticker.New(paths.BinDir(a.root)), a.log)
 	sch := schedule.NewRunner(st, svc, actions.NewRunner(paths.FilesDir(a.root)), func() bool { return a.bot.Power() }, a.waConnected, a.log)
 	sch.OnError = a.bot.ReportError
-	sch.Start(ctx) // termina con ctx al cerrar la app
+	schCtx, cancel := context.WithCancel(ctx)
+	a.schCancel, a.schDone = cancel, sch.Start(schCtx) // shutdown lo corta y espera antes de cerrar la base
 	a.mu.Lock()
 	a.state.NeedsSetup = owner == nil
 	a.mu.Unlock()
@@ -152,6 +156,10 @@ func (a *App) shutdown(ctx context.Context) {
 	systray.Quit() // idempotente; saca el ícono también si se cierra por otra vía (cierre de sesión)
 	if a.svc != nil {
 		a.svc.Stop()
+	}
+	if a.schCancel != nil {
+		a.schCancel()
+		<-a.schDone
 	}
 	if a.st != nil {
 		a.st.Close()
@@ -179,6 +187,11 @@ func (a *App) onEvent(e wa.Event) {
 	}
 	a.mu.Lock()
 	a.state.WA, a.state.QR, a.state.Phone = string(e.State), qr, e.Phone
+	if e.State == wa.StateConnected {
+		// Solo el error de conexión vive en a.state.LastError; los de comandos/programados
+		// están en bot.LastError y no se tocan.
+		a.state.LastError = ""
+	}
 	a.mu.Unlock()
 	a.emit()
 }

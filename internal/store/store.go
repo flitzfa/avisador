@@ -17,7 +17,7 @@ var uriEscape = strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23", " ", "%2
 // DSN arma el DSN global para una ruta de archivo.
 func DSN(path string) string {
 	return "file:" + uriEscape.Replace(filepath.ToSlash(path)) +
-		"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+		"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate"
 }
 
 func Open(path string) (*Store, error) {

@@ -31,9 +31,12 @@ func NewRunner(st *store.Store, client wa.Client, runner *actions.Runner, powere
 	return &Runner{st: st, client: client, runner: runner, powered: powered, connected: connected, log: log}
 }
 
-// Start ejecuta Tick de inmediato y luego cada 30 s, en una goroutine que termina con ctx.
-func (r *Runner) Start(ctx context.Context) {
+// Start ejecuta Tick de inmediato y luego cada 30 s, en una goroutine que termina con ctx;
+// el canal devuelto se cierra cuando esa goroutine terminó.
+func (r *Runner) Start(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		r.Tick(ctx, time.Now())
 		t := time.NewTicker(tickEvery)
 		defer t.Stop()
@@ -46,6 +49,7 @@ func (r *Runner) Start(ctx context.Context) {
 			}
 		}
 	}()
+	return done
 }
 
 func (r *Runner) Tick(ctx context.Context, now time.Time) {
@@ -87,8 +91,7 @@ func (r *Runner) runOne(ctx context.Context, sc store.Schedule, now time.Time) {
 			return
 		}
 	} else {
-		sc.Enabled, sc.NextRunAt = false, nil
-		if err := r.st.SaveSchedule(&sc); err != nil {
+		if err := r.st.DisableSchedule(sc.ID); err != nil {
 			r.log.Error("programado: terminar", "name", sc.Name, "err", err)
 			return
 		}

@@ -56,6 +56,8 @@ type Service struct {
 	state   State
 	phone   string
 	stopped bool
+
+	connectedAt time.Time // último events.Connected; filtra mensajes viejos
 }
 
 var _ Client = (*Service)(nil)
@@ -218,6 +220,9 @@ func (s *Service) handle(cl *whatsmeow.Client, e any) {
 	}
 	switch ev := e.(type) {
 	case *events.Connected:
+		s.mu.Lock()
+		s.connectedAt = time.Now()
+		s.mu.Unlock()
 		s.emit(StateConnected, "")
 	case *events.Disconnected:
 		s.emit(StateDisconnected, "")
@@ -229,7 +234,10 @@ func (s *Service) handle(cl *whatsmeow.Client, e any) {
 			_ = s.restart(ctx)
 		}()
 	case *events.Message:
-		if ev.Info.Chat.Server == types.BroadcastServer || s.sent.Has(ev.Info.ID) {
+		s.mu.Lock()
+		since := s.connectedAt
+		s.mu.Unlock()
+		if ev.Info.Chat.Server == types.BroadcastServer || s.sent.Has(ev.Info.ID) || isStale(ev.Info.Timestamp, since) {
 			return
 		}
 		in := newIncoming(ev, func(j types.JID) (types.JID, error) {
@@ -242,6 +250,12 @@ func (s *Service) handle(cl *whatsmeow.Client, e any) {
 			s.onEvent(Event{State: StateConnected, Phone: s.phoneNow(), Message: in})
 		}
 	}
+}
+
+// isStale: el mensaje es de antes de conectar (con 10 s de margen por relojes desfasados),
+// o todavía no hubo Connected. Así no se responden mensajes acumulados mientras estaba apagado.
+func isStale(ts, connectedAt time.Time) bool {
+	return connectedAt.IsZero() || ts.Before(connectedAt.Add(-10*time.Second))
 }
 
 func (s *Service) phoneNow() string {

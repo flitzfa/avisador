@@ -115,6 +115,8 @@ func TestRunHTTPErrors(t *testing.T) {
 			w.Write([]byte(strings.Repeat("a", 1<<20+1)))
 		case "/long":
 			w.Write([]byte(strings.Repeat("é", 3000)))
+		case "/longjson":
+			w.Write([]byte(`{"a":"` + strings.Repeat("é", 3000) + `"}`))
 		}
 	}))
 	defer srv.Close()
@@ -129,6 +131,10 @@ func TestRunHTTPErrors(t *testing.T) {
 	}
 	v := actions.Vars{}
 	if _, err := r.Run(context.Background(), []store.Step{step("http", actions.HTTPConfig{URL: srv.URL + "/long"})}, v); err != nil || len([]rune(v["resultado"])) != 2000 {
+		t.Fatal(err, len([]rune(v["resultado"])))
+	}
+	v = actions.Vars{}
+	if _, err := r.Run(context.Background(), []store.Step{step("http", actions.HTTPConfig{URL: srv.URL + "/longjson", JSONPath: "a"})}, v); err != nil || len([]rune(v["resultado"])) != 2000 {
 		t.Fatal(err, len([]rune(v["resultado"])))
 	}
 }
