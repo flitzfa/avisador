@@ -81,6 +81,7 @@ func (s *Service) newClient(ctx context.Context) error {
 	}
 	cl := whatsmeow.NewClient(dev, waLog.Noop)
 	cl.EnableAutoReconnect = true
+	cl.InitialAutoReconnect = true // sin red al arrancar (p. ej. inicio de Windows) sigue reintentando
 	cl.AddEventHandler(func(e any) { s.handle(cl, e) })
 	s.mu.Lock()
 	s.client = cl
