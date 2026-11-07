@@ -60,7 +60,7 @@ En Ajustes, activá "Iniciar con Windows". Arranca minimizado en la bandeja, sin
 
 ## Importar del bot anterior
 
-Si venías usando el bot viejo (Node): en Ajustes › Bot anterior, tocá "Importar del bot anterior…" y elegí su `datanfig.json`. Trae usuarios y comandos.
+Si venías usando el bot viejo (Node): en Ajustes › Bot anterior, tocá "Importar del bot anterior…" y elegí su `data\config.json`. Trae usuarios y comandos.
 
 ## Dónde están tus datos
 
