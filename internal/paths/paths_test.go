@@ -48,3 +48,28 @@ func TestSubdirs(t *testing.T) {
 		t.Fatal("rutas incorrectas")
 	}
 }
+
+func TestOpenLogRotates(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "avisador.log")
+	w, err := paths.OpenLog(p, 100, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := []byte(strings.Repeat("x", 49) + "\n")
+	for i := 0; i < 7; i++ { // 350 bytes
+		if _, err := w.Write(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{p, p + ".1", p + ".2"} {
+		if _, err := os.Stat(f); err != nil {
+			t.Fatalf("falta %s: %v", f, err)
+		}
+	}
+	if _, err := os.Stat(p + ".3"); !os.IsNotExist(err) {
+		t.Fatal("no debería existir .3")
+	}
+}
