@@ -70,5 +70,7 @@ function render(s) {
   }
 }
 
-onState(render);
-call('GetState').then(render);
+// Un evento "state" es siempre más nuevo que la respuesta inicial de GetState: si ya llegó, se ignora GetState.
+let gotEvent = false;
+onState((s) => { gotEvent = true; render(s); });
+call('GetState').then((s) => gotEvent || render(s));

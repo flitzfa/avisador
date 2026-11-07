@@ -39,17 +39,25 @@ type App struct {
 	svc  *wa.Service
 	bot  *bot.Bot
 
+	// ready se cierra al terminar startup (éxito o error fatal); OnStartup corre en su
+	// propia goroutine, así que todo método llamado desde JS espera primero <-a.ready.
+	ready chan struct{}
+
 	mu    sync.Mutex
 	state StateDTO
+}
+
+func NewApp() *App {
+	return &App{ready: make(chan struct{}), state: StateDTO{WA: string(wa.StateStarting)}}
 }
 
 var errNotStarted = errors.New("la app no pudo arrancar; revisá el error en Inicio")
 
 func (a *App) startup(ctx context.Context) {
+	defer close(a.ready)
 	a.ctx = ctx
 	a.root = paths.Root()
 	a.log = slog.New(slog.DiscardHandler)
-	a.state.WA = string(wa.StateStarting)
 	if err := a.init(ctx); err != nil {
 		a.log.Error("arranque", "err", err)
 		a.mu.Lock()
@@ -66,7 +74,7 @@ func (a *App) init(ctx context.Context) error {
 			return err
 		}
 	}
-	w, err := paths.OpenLog(filepath.Join(data, "avisador.log"), 5<<20, 3)
+	w, err := paths.OpenLog(filepath.Join(data, "avisador.log"), 5<<20, 2) // avisador.log + .1 + .2 = máx. 5 MB × 3
 	if err != nil {
 		return err
 	}
@@ -104,6 +112,7 @@ func (a *App) init(ctx context.Context) error {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	<-a.ready
 	if a.svc != nil {
 		a.svc.Stop()
 	}
@@ -152,9 +161,13 @@ func (a *App) snapshot() StateDTO {
 
 func (a *App) emit() { runtime.EventsEmit(a.ctx, "state", a.snapshot()) }
 
-func (a *App) GetState() StateDTO { return a.snapshot() }
+func (a *App) GetState() StateDTO {
+	<-a.ready
+	return a.snapshot()
+}
 
 func (a *App) CompleteSetup(name, phone string) error {
+	<-a.ready
 	if a.st == nil {
 		return errNotStarted
 	}
@@ -174,6 +187,7 @@ func (a *App) CompleteSetup(name, phone string) error {
 }
 
 func (a *App) SetPower(on bool) error {
+	<-a.ready
 	if a.bot == nil {
 		return errNotStarted
 	}
@@ -186,6 +200,7 @@ func (a *App) SetPower(on bool) error {
 }
 
 func (a *App) Logout() error {
+	<-a.ready
 	if a.svc == nil {
 		return errNotStarted
 	}
@@ -193,6 +208,7 @@ func (a *App) Logout() error {
 }
 
 func (a *App) ListUsers() ([]store.User, error) {
+	<-a.ready
 	if a.st == nil {
 		return nil, errNotStarted
 	}
@@ -201,6 +217,7 @@ func (a *App) ListUsers() ([]store.User, error) {
 
 // SaveUser crea o edita un usuario; desde la UI no se puede cambiar quién es el dueño.
 func (a *App) SaveUser(u store.User) (store.User, error) {
+	<-a.ready
 	if a.st == nil {
 		return u, errNotStarted
 	}
@@ -209,6 +226,7 @@ func (a *App) SaveUser(u store.User) (store.User, error) {
 }
 
 func (a *App) DeleteUser(id int64) error {
+	<-a.ready
 	if a.st == nil {
 		return errNotStarted
 	}
@@ -216,5 +234,6 @@ func (a *App) DeleteUser(id int64) error {
 }
 
 func (a *App) OpenDataDir() error {
+	<-a.ready
 	return exec.Command("explorer.exe", paths.DataDir(a.root)).Start()
 }

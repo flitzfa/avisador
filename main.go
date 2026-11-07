@@ -14,7 +14,7 @@ import (
 var assets embed.FS
 
 func main() {
-	app := &App{}
+	app := NewApp()
 	err := wails.Run(&options.App{
 		Title:            "Avisador",
 		Width:            1000,

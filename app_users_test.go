@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"avisador/internal/store"
 )
@@ -80,5 +81,23 @@ func TestFriendlyUniqueError(t *testing.T) {
 	err := friendlyErr(st.SaveUser(&store.User{Name: "y", Phone: "5491112345678"}))
 	if err == nil || err.Error() != "ya existe un usuario con ese número" {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestBoundMethodsWaitForStartup(t *testing.T) {
+	a := NewApp()
+	got := make(chan StateDTO)
+	go func() { got <- a.GetState() }()
+	select {
+	case <-got:
+		t.Fatal("GetState respondió antes de que terminara startup")
+	case <-time.After(50 * time.Millisecond):
+	}
+	a.mu.Lock()
+	a.state.FatalError = "x"
+	a.mu.Unlock()
+	close(a.ready)
+	if s := <-got; s.FatalError != "x" || s.WA != "starting" {
+		t.Fatalf("got %+v", s)
 	}
 }
