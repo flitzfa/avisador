@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"avisador/internal/actions"
 	"avisador/internal/bot"
 	"avisador/internal/store"
 )
@@ -118,4 +119,20 @@ func importFile(src, dir string) (string, error) {
 		}
 		return name, nil
 	}
+}
+
+// TestResult es lo que vería el chat: las salidas parciales y, si un paso falló, el aviso del bot;
+// Error lleva el motivo técnico para mostrarlo aparte.
+type TestResult struct {
+	Outputs []actions.Output
+	Error   string
+}
+
+func testResult(outs []actions.Output, err error) TestResult {
+	r := TestResult{Outputs: append([]actions.Output{}, outs...)}
+	if err != nil {
+		r.Outputs = append(r.Outputs, actions.Output{Kind: "text", Text: bot.FailText})
+		r.Error = err.Error()
+	}
+	return r
 }

@@ -273,7 +273,9 @@ async function runTest() {
   }
   const wait = bubble('bot muted', 'Probando…');
   try {
-    const outs = (await call('TestCommand', payload, text)) || [];
+    // Outputs ya incluye el aviso "⚠️ No pude completar…" si un paso falló; Error trae el motivo técnico.
+    const res = (await call('TestCommand', payload, text)) || {};
+    const outs = res.Outputs || [];
     wait.remove();
     if (!outs.length) bubble('bot muted', '(el comando no envió nada)');
     for (const o of outs) {
@@ -282,6 +284,7 @@ async function runTest() {
         if (o.Caption) b.append(Object.assign(document.createElement('span'), { className: 'caption', textContent: o.Caption }));
       } else bubble('bot', o.Text);
     }
+    if (res.Error) bubble('bad', 'Motivo: ' + res.Error);
   } catch (ex) {
     wait.remove();
     bubble('bad', errText(ex));

@@ -2,11 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"avisador/internal/actions"
+	"avisador/internal/bot"
 	"avisador/internal/store"
 )
 
@@ -122,5 +125,19 @@ func TestSaveSystemCommandRejectsUnknown(t *testing.T) {
 	}
 	if cs, _ := listSystemCommands(st); len(cs) != 3 || cs[2].ID != "help" || cs[2].Enabled || cs[0].ID != "echo" || cs[0].AllowAll {
 		t.Fatalf("got %+v", cs)
+	}
+}
+
+func TestTestResultKeepsPartialOutputs(t *testing.T) {
+	outs := []actions.Output{{Kind: "text", Text: "hola"}}
+	r := testResult(outs, errors.New("archivo no encontrado: x.png"))
+	if len(r.Outputs) != 2 || r.Outputs[0].Text != "hola" || r.Outputs[1].Text != bot.FailText || r.Outputs[1].Kind != "text" || r.Error != "archivo no encontrado: x.png" {
+		t.Fatalf("got %+v", r)
+	}
+	if r := testResult(outs, nil); len(r.Outputs) != 1 || r.Error != "" {
+		t.Fatalf("sin error: %+v", r)
+	}
+	if r := testResult(nil, nil); r.Outputs == nil {
+		t.Fatal("Outputs nil viaja como null a JS")
 	}
 }

@@ -13,6 +13,9 @@ import (
 	"avisador/internal/wa"
 )
 
+// FailText es lo que se manda después de las salidas parciales cuando un paso falla.
+const FailText = "⚠️ No pude completar el comando."
+
 type StickerMaker interface {
 	FromImage(data []byte) ([]byte, error)
 	FromVideo(ctx context.Context, data []byte) ([]byte, error)
@@ -128,7 +131,7 @@ func (b *Bot) Handle(ctx context.Context, m *wa.Incoming) {
 		outs, err := b.runner.Run(ctx, c.Steps, actions.BaseVars(name, rest, time.Now()))
 		b.send(ctx, m, outs)
 		if err != nil {
-			b.reply(ctx, m, "⚠️ No pude completar el comando.")
+			b.reply(ctx, m, FailText)
 			b.setErr(fmt.Sprintf("%s: %v", c.Trigger, err))
 			b.log.Warn("comando falló", "trigger", c.Trigger, "err", err)
 		}

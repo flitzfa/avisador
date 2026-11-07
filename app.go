@@ -264,11 +264,12 @@ func (a *App) DeleteCommand(id int64) error {
 	return a.st.DeleteCommand(id)
 }
 
-// TestCommand corre el borrador (sin guardarlo) como si lo mandara el dueño.
-func (a *App) TestCommand(c store.Command, text string) ([]actions.Output, error) {
+// TestCommand corre el borrador (sin guardarlo) como si lo mandara el dueño. Un paso que falla
+// no rechaza la promesa: va en TestResult junto con lo que ya se habría enviado.
+func (a *App) TestCommand(c store.Command, text string) (TestResult, error) {
 	<-a.ready
 	if a.bot == nil {
-		return nil, errNotStarted
+		return TestResult{}, errNotStarted
 	}
 	name := "Vos"
 	if o, err := a.st.Owner(); err == nil && o != nil {
@@ -276,7 +277,7 @@ func (a *App) TestCommand(c store.Command, text string) ([]actions.Output, error
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
 	defer cancel()
-	return a.bot.Simulate(ctx, c, text, name)
+	return testResult(a.bot.Simulate(ctx, c, text, name)), nil
 }
 
 // PickFile copia el archivo elegido a datos\archivos y devuelve su nombre relativo ("" si se cancela).
