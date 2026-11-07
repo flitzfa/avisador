@@ -114,10 +114,10 @@ func (b *Bot) Handle(ctx context.Context, m *wa.Incoming) {
 			continue
 		}
 		if (c.Scope == "private" && m.IsGroup) || (c.Scope == "groups" && !m.IsGroup) {
-			continue
+			return
 		}
 		if !allowed(users, m.SenderPhone, c.AllowAll, c.AllowUserIDs) {
-			continue
+			return
 		}
 		name := m.SenderName
 		for _, u := range users {

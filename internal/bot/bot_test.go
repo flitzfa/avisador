@@ -255,3 +255,26 @@ func TestHandleRecoversPanic(t *testing.T) {
 		t.Fatal("debía registrar el pánico")
 	}
 }
+
+func TestRestrictedBestMatchSilencesLowerMatches(t *testing.T) {
+	e := newEnv(t, nil)
+	ana := e.user(t, "Ana", "5491112345678", false)
+	e.cmd(t, store.Command{Name: "A", Trigger: "!clima", Match: "exact", AllowUserIDs: []int64{ana}})
+	e.cmd(t, store.Command{Name: "B", Trigger: "clima", Match: "contains", AllowAll: true})
+	e.b.Handle(context.Background(), msg("999999999", "!clima"))
+	if got := e.texts(); len(got) != 0 {
+		t.Fatal(got)
+	}
+}
+
+func TestScopeBestMatchSilences(t *testing.T) {
+	e := newEnv(t, nil)
+	e.cmd(t, store.Command{Name: "A", Trigger: "!clima", Match: "exact", Scope: "private", AllowAll: true})
+	e.cmd(t, store.Command{Name: "B", Trigger: "clima", Match: "contains", AllowAll: true})
+	m := msg("999999999", "!clima")
+	m.IsGroup = true
+	e.b.Handle(context.Background(), m)
+	if got := e.texts(); len(got) != 0 {
+		t.Fatal(got)
+	}
+}
