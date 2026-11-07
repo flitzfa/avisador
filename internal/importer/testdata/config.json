@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "users": [
+    {"id": "u1", "name": "Ana Prueba", "phone": "+54 9 11 0000 0001", "waLid": "", "pendingId": ""},
+    {"id": "u2", "name": "Beto Prueba", "phone": "+54 9 11 0000 0002", "waLid": "111@lid", "pendingId": ""},
+    {"id": "u3", "name": "Sin Telefono", "phone": "", "waLid": "222@lid", "pendingId": "p1"}
+  ],
+  "commands": {
+    "echo": {"enabled": true, "allow": ["u2"]},
+    "sticker": {"enabled": true, "allow": ["*"]},
+    "help": {"enabled": false, "allow": ["*"]}
+  },
+  "customCommands": [
+    {"id": "c1", "trigger": "!hola", "name": "", "response": "awoo", "enabled": false, "allow": ["u1", "uX"]}
+  ]
+}
