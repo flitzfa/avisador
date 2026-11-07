@@ -1,6 +1,7 @@
 package wa_test
 
 import (
+	"go.mau.fi/whatsmeow"
 	"path/filepath"
 
 	"avisador/internal/store"
@@ -35,5 +36,28 @@ func TestNewServiceDoesNotConnect(t *testing.T) {
 	}
 	if state, phone := s.State(); state != wa.StateStarting || phone != "" {
 		t.Fatal(state, phone)
+	}
+}
+
+func TestQRTimeoutRestarts(t *testing.T) {
+	run := func(items ...whatsmeow.QRChannelItem) (bool, []string) {
+		ch := make(chan whatsmeow.QRChannelItem, len(items))
+		for _, i := range items {
+			ch <- i
+		}
+		close(ch)
+		var codes []string
+		r := wa.RunQR(ch, func(c string) { codes = append(codes, c) })
+		return r, codes
+	}
+	code := whatsmeow.QRChannelItem{Event: "code", Code: "x"}
+	if r, c := run(code, whatsmeow.QRChannelTimeout); !r || len(c) != 1 {
+		t.Fatal("timeout debe reiniciar", r, c)
+	}
+	if r, _ := run(code); !r {
+		t.Fatal("canal cerrado sin success debe reiniciar")
+	}
+	if r, _ := run(code, whatsmeow.QRChannelSuccess); r {
+		t.Fatal("success no reinicia")
 	}
 }

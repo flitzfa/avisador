@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -50,10 +51,11 @@ type Service struct {
 	onEvent   func(Event)
 	sent      *SentIDs
 
-	mu     sync.Mutex
-	client *whatsmeow.Client
-	state  State
-	phone  string
+	mu      sync.Mutex
+	client  *whatsmeow.Client
+	state   State
+	phone   string
+	stopped bool
 }
 
 var _ Client = (*Service)(nil)
@@ -114,6 +116,13 @@ func (s *Service) State() (State, string) {
 
 // Start conecta; sin sesión guardada emite los QR hasta que se empareje.
 func (s *Service) Start(ctx context.Context) error {
+	s.mu.Lock()
+	s.stopped = false
+	s.mu.Unlock()
+	return s.start(ctx)
+}
+
+func (s *Service) start(ctx context.Context) error {
 	cl := s.cl()
 	s.emit(StateStarting, "")
 	if cl.Store.ID != nil {
@@ -127,16 +136,60 @@ func (s *Service) Start(ctx context.Context) error {
 		return err
 	}
 	go func() {
-		for item := range qrc {
-			if item.Event == "code" {
-				s.emit(StateQR, item.Code)
-			}
+		if runQR(qrc, func(code string) { s.emit(StateQR, code) }) {
+			s.retryQR(ctx)
 		}
 	}()
 	return nil
 }
 
-func (s *Service) Stop() { s.cl().Disconnect() }
+// runQR consume el canal de QR; devuelve true si hay que reiniciar (timeout, error o canal cerrado sin emparejar).
+func runQR(qrc <-chan whatsmeow.QRChannelItem, onCode func(string)) (restart bool) {
+	for item := range qrc {
+		switch item.Event {
+		case "code":
+			onCode(item.Code)
+		case "success":
+			return false // Connected llega aparte
+		default:
+			return true
+		}
+	}
+	return true
+}
+
+// retryQR obtiene un cliente y QR nuevos, con espera creciente (5 s .. 60 s) si falla; termina con Stop o ctx cancelado.
+func (s *Service) retryQR(ctx context.Context) {
+	delay := time.Duration(0)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+		s.mu.Lock()
+		stopped := s.stopped
+		s.mu.Unlock()
+		if stopped {
+			return
+		}
+		err := s.newClient(ctx)
+		if err == nil {
+			err = s.start(ctx)
+		}
+		if err == nil {
+			return
+		}
+		delay = min(max(delay*2, 5*time.Second), 60*time.Second)
+	}
+}
+
+func (s *Service) Stop() {
+	s.mu.Lock()
+	s.stopped = true
+	s.mu.Unlock()
+	s.cl().Disconnect()
+}
 
 // Logout cierra la sesión y vuelve a Start (nuevo QR).
 func (s *Service) Logout(ctx context.Context) error {
