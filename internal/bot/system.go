@@ -146,14 +146,13 @@ func (b *Bot) handleSticker(ctx context.Context, m *wa.Incoming, say func(key st
 		say("too_big")
 		return
 	}
-	var webp []byte
+	var res sticker.Result
 	animated := m.Media != wa.MediaImage
 	if animated {
 		say("working")
-		webp, err = b.stk.FromVideo(ctx, data) // FromVideo aplica su propio plazo de conversión
-
+		res, err = b.stk.FromVideoWithAudio(ctx, data, m.Media == wa.MediaVideo) // FromVideoWithAudio aplica su propio plazo de conversión
 	} else {
-		webp, err = b.stk.FromImage(data)
+		res.WebP, err = b.stk.FromImage(data)
 	}
 	if err != nil {
 		b.log.Warn("sticker: conversión", "err", err)
@@ -164,7 +163,11 @@ func (b *Bot) handleSticker(ctx context.Context, m *wa.Incoming, say func(key st
 		}
 		return
 	}
-	if err := b.client.SendSticker(ctx, m.ChatJID, webp, animated, m); err != nil {
+	var audio *wa.StickerAudio
+	if len(res.Audio) > 0 {
+		audio = &wa.StickerAudio{Data: res.Audio, Seconds: res.AudioSeconds}
+	}
+	if err := b.client.SendSticker(ctx, m.ChatJID, res.WebP, animated, audio, m); err != nil {
 		b.log.Warn("sticker: envío", "err", err)
 	}
 }

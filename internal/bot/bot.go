@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"avisador/internal/actions"
+	"avisador/internal/sticker"
 	"avisador/internal/store"
 	"avisador/internal/wa"
 )
@@ -18,7 +19,7 @@ const FailText = "⚠️ No pude completar el comando."
 
 type StickerMaker interface {
 	FromImage(data []byte) ([]byte, error)
-	FromVideo(ctx context.Context, data []byte) ([]byte, error)
+	FromVideoWithAudio(ctx context.Context, data []byte, withAudio bool) (sticker.Result, error)
 }
 
 type Bot struct {

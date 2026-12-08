@@ -19,6 +19,7 @@ import (
 	"avisador/internal/actions"
 	"avisador/internal/autostart"
 	"avisador/internal/bot"
+	"avisador/internal/bridge"
 	"avisador/internal/paths"
 	"avisador/internal/schedule"
 	"avisador/internal/sticker"
@@ -44,6 +45,9 @@ type App struct {
 	st   *store.Store
 	svc  *wa.Service
 	bot  *bot.Bot
+
+	bridge    *bridge.Server // puente con el userscript de X/Twitter (app_bridge.go)
+	bridgeErr string         // último error al arrancar el puente; protegido por mu
 
 	schCancel context.CancelFunc
 	schDone   <-chan struct{}
@@ -126,7 +130,10 @@ func (a *App) init(ctx context.Context) error {
 		return err
 	}
 	a.svc = svc
-	a.bot = bot.New(st, svc, actions.NewRunner(paths.FilesDir(a.root)), sticker.New(paths.BinDir(a.root)), a.log)
+	stk := sticker.New(paths.BinDir(a.root))
+	a.bot = bot.New(st, svc, actions.NewRunner(paths.FilesDir(a.root)), stk, a.log)
+	a.bridge = a.newBridge(stk)
+	a.startBridge()
 	sch := schedule.NewRunner(st, svc, actions.NewRunner(paths.FilesDir(a.root)), func() bool { return a.bot.Power() }, a.waConnected, a.log)
 	sch.OnError = a.bot.ReportError
 	schCtx, cancel := context.WithCancel(ctx)
@@ -154,6 +161,9 @@ func (a *App) waConnected() bool {
 func (a *App) shutdown(ctx context.Context) {
 	<-a.ready
 	systray.Quit() // idempotente; saca el ícono también si se cierra por otra vía (cierre de sesión)
+	if a.bridge != nil {
+		a.bridge.Stop() // antes que WhatsApp y la base: no entran pedidos nuevos
+	}
 	if a.svc != nil {
 		a.svc.Stop()
 	}

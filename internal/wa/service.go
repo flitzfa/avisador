@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -31,10 +32,16 @@ const (
 	StateLoggedOut    State = "loggedout"
 )
 
+// StickerAudio es la pista de sonido opcional (OGG/Opus) de un sticker con audio.
+type StickerAudio struct {
+	Data    []byte
+	Seconds uint32
+}
+
 type Client interface {
 	SendText(ctx context.Context, chatJID, text string, quote *Incoming) error
 	SendFile(ctx context.Context, chatJID, path, caption string, quote *Incoming) error
-	SendSticker(ctx context.Context, chatJID string, webp []byte, animated bool, quote *Incoming) error
+	SendSticker(ctx context.Context, chatJID string, webp []byte, animated bool, audio *StickerAudio, quote *Incoming) error
 	DownloadMedia(ctx context.Context, m *Incoming) ([]byte, error)
 	ListChats(ctx context.Context) ([]Chat, error)
 }
@@ -331,15 +338,51 @@ func (s *Service) SendFile(ctx context.Context, chat, path, caption string, quot
 	return s.send(ctx, chat, m)
 }
 
-func (s *Service) SendSticker(ctx context.Context, chat string, webp []byte, animated bool, quote *Incoming) error {
-	up, err := s.cl().Upload(ctx, webp, whatsmeow.MediaImage)
+func (s *Service) SendSticker(ctx context.Context, chat string, webp []byte, animated bool, audio *StickerAudio, quote *Incoming) error {
+	cl := s.cl()
+	up, err := cl.Upload(ctx, webp, whatsmeow.MediaImage)
 	if err != nil {
 		return err
 	}
-	return s.send(ctx, chat, &waE2E.Message{StickerMessage: &waE2E.StickerMessage{
-		Mimetype: proto.String("image/webp"), IsAnimated: &animated, URL: &up.URL, DirectPath: &up.DirectPath,
-		MediaKey: up.MediaKey, FileEncSHA256: up.FileEncSHA256, FileSHA256: up.FileSHA256, FileLength: &up.FileLength,
-		ContextInfo: quoteInfo(quote)}})
+	now := time.Now()
+	nowSec := now.Unix()
+	sm := &waE2E.StickerMessage{
+		Mimetype:          proto.String("image/webp"),
+		Height:            proto.Uint32(512),
+		Width:             proto.Uint32(512),
+		IsAnimated:        &animated,
+		URL:               &up.URL,
+		DirectPath:        &up.DirectPath,
+		MediaKey:          up.MediaKey,
+		MediaKeyTimestamp: proto.Int64(nowSec),
+		FileEncSHA256:     up.FileEncSHA256,
+		FileSHA256:        up.FileSHA256,
+		FileLength:        &up.FileLength,
+		StickerSentTS:     proto.Int64(now.UnixMilli()),
+		ContextInfo:       quoteInfo(quote),
+	}
+	if audio != nil && len(audio.Data) > 0 {
+		aup, err := cl.Upload(ctx, audio.Data, whatsmeow.MediaAudio)
+		if err != nil {
+			return err
+		}
+		secs := max(audio.Seconds, 1)
+		sm.Audio = &waE2E.StickerMessage_AudioMessage{
+			AudioMessage: &waE2E.AudioMessage{
+				Mimetype:          proto.String("audio/ogg; codecs=opus"),
+				URL:               &aup.URL,
+				DirectPath:        &aup.DirectPath,
+				MediaKey:          aup.MediaKey,
+				MediaKeyTimestamp: proto.Int64(nowSec),
+				FileEncSHA256:     aup.FileEncSHA256,
+				FileSHA256:        aup.FileSHA256,
+				FileLength:        &aup.FileLength,
+				Seconds:           proto.Uint32(secs),
+				PTT:               proto.Bool(false),
+			},
+		}
+	}
+	return s.send(ctx, chat, &waE2E.Message{StickerMessage: sm})
 }
 
 func (s *Service) DownloadMedia(ctx context.Context, m *Incoming) ([]byte, error) {
@@ -364,11 +407,62 @@ func (s *Service) ListChats(ctx context.Context) ([]Chat, error) {
 		return nil, err
 	}
 	for jid, c := range contacts {
-		name := firstNonEmpty(c.FullName, c.PushName, c.BusinessName, c.FirstName, jid.User)
-		out = append(out, Chat{JID: jid.String(), Name: name})
+		name := firstNonEmpty(c.FullName, c.PushName, c.BusinessName, c.FirstName)
+		label, ok := contactLabel(name, jid.User, jid.Server == types.DefaultUserServer)
+		if !ok {
+			continue // LID sin nombre: no hay forma de reconocerlo en la lista
+		}
+		out = append(out, Chat{JID: jid.String(), Name: label})
 	}
-	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	sortChats(out)
 	return out, nil
+}
+
+// contactLabel arma el nombre visible de un contacto. Si el nombre no tiene letras ni números
+// (mucha gente se pone "." o un emoji), se le suma el teléfono para poder distinguirlo.
+// Los contactos que no son de teléfono (LID) y no tienen nombre útil se descartan (ok=false).
+func contactLabel(name, user string, isPhone bool) (label string, ok bool) {
+	if hasAlnum(name) {
+		return name, true
+	}
+	if !isPhone || user == "" {
+		return "", false
+	}
+	if name == "" {
+		return "+" + user, true
+	}
+	return name + " (+" + user + ")", true
+}
+
+// sortChats: grupos primero, después los nombres que empiezan con letra o número, y al final
+// los que empiezan con un signo (".", emoji, "+teléfono"); dentro de cada parte, alfabético.
+func sortChats(cs []Chat) {
+	sort.SliceStable(cs, func(i, j int) bool {
+		a, b := cs[i], cs[j]
+		if a.IsGroup != b.IsGroup {
+			return a.IsGroup
+		}
+		if ha, hb := startsAlnum(a.Name), startsAlnum(b.Name); ha != hb {
+			return ha
+		}
+		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+	})
+}
+
+func startsAlnum(s string) bool {
+	for _, r := range s {
+		return unicode.IsLetter(r) || unicode.IsDigit(r)
+	}
+	return false
+}
+
+func hasAlnum(s string) bool {
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return true
+		}
+	}
+	return false
 }
 
 func firstNonEmpty(ss ...string) string {

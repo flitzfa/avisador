@@ -52,6 +52,18 @@ Variables que podés usar dentro de los textos, URLs y cuerpos:
 
 Ejemplo completo, `!clima`: paso 1 URL `https://wttr.in/{texto}?format=3`; paso 2 texto `{resultado}`. Cada comando decide quién puede usarlo: todos o ciertos usuarios (el dueño siempre puede).
 
+## Stickers desde X (Twitter)
+
+Con el script de Tampermonkey `extras/avisador-x-stickers.user.js`, cada tweet con foto, GIF o video muestra un botoncito al lado de los tres puntitos. Al tocarlo, Avisador baja ese archivo, lo convierte en sticker y lo manda al chat que elijas (por ejemplo, tu grupo personal).
+
+1. En Avisador: **Ajustes › Stickers desde X (Twitter)**, activalo y elegí el chat.
+2. En el navegador: instalá Tampermonkey, creá un script nuevo y pegá el contenido de `extras/avisador-x-stickers.user.js`.
+3. La primera vez que toques el botón te pide el token: copialo desde Ajustes y pegalo.
+
+Si un tweet tiene varias fotos o videos, te muestra una mini lista para elegir uno o mandar todos. Para los videos usa la API pública de FxTwitter (api.fxtwitter.com) para encontrar el archivo mp4.
+
+Cómo está armado: Avisador escucha solo en `127.0.0.1:47321` (nada de afuera de la PC puede entrar), pide el token en el header `X-Avisador-Token` y solo baja archivos de `pbs.twimg.com` y `video.twimg.com`. Si cambiás el token, el script te lo vuelve a pedir.
+
 ## Mensajes programados
 
 Mandan los pasos que armes a un chat elegido: una sola vez (fecha y hora), todos los días, ciertos días de la semana, o cada tantos minutos.

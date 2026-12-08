@@ -13,3 +13,4 @@ Hacela con un número de prueba.
 - [ ] Sticker de video con una conexión lenta (la primera vez descarga ~92 MB).
 - [ ] Abrir `Avisador.exe` por segunda vez trae al frente la ventana que ya estaba abierta.
 - [ ] Cambiar el disparador de !sticker a !s en Comandos › Integrados y comprobar que !s funciona y el viejo no
+- [ ] Stickers desde X: con el puente activado y un chat elegido, el botón del userscript manda como sticker una foto, un GIF y un video; un tweet con varias fotos muestra la lista; con el token mal, el script avisa y lo vuelve a pedir.

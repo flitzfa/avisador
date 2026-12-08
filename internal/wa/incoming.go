@@ -72,6 +72,8 @@ func mediaOf(m *waE2E.Message) (MediaKind, whatsmeow.DownloadableMessage) {
 		return MediaOther, m.DocumentMessage
 	case m.StickerMessage != nil:
 		return MediaOther, m.StickerMessage
+	case m.AudioStickerMessage != nil && m.AudioStickerMessage.GetMessage().GetStickerMessage() != nil:
+		return MediaOther, m.AudioStickerMessage.GetMessage().GetStickerMessage()
 	}
 	return MediaNone, nil
 }

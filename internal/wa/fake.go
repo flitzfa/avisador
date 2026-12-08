@@ -9,6 +9,8 @@ import (
 type FakeSent struct {
 	Kind, ChatJID, Text, Path string
 	Sticker                   []byte
+	Audio                     []byte
+	AudioSeconds              uint32
 	QuoteID                   string
 }
 
@@ -48,12 +50,17 @@ func (f *Fake) SendFile(_ context.Context, chat, path, caption string, q *Incomi
 	return nil
 }
 
-func (f *Fake) SendSticker(_ context.Context, chat string, webp []byte, animated bool, q *Incoming) error {
+func (f *Fake) SendSticker(_ context.Context, chat string, webp []byte, animated bool, audio *StickerAudio, q *Incoming) error {
 	kind := "sticker"
 	if animated {
 		kind = "sticker-animated"
 	}
-	f.record(FakeSent{Kind: kind, ChatJID: chat, Sticker: webp}, q)
+	s := FakeSent{Kind: kind, ChatJID: chat, Sticker: webp}
+	if audio != nil {
+		s.Audio = audio.Data
+		s.AudioSeconds = audio.Seconds
+	}
+	f.record(s, q)
 	return nil
 }
 

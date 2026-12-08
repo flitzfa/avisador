@@ -5,32 +5,46 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image"
-	"image/png"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"syscall"
-
-	"github.com/gen2brain/webp"
 )
+
+// Result es el sticker listo para enviar: el WebP y, si se pidió y el video traía
+// pista de sonido, el audio en OGG/Opus.
+type Result struct {
+	WebP         []byte
+	Audio        []byte
+	AudioSeconds uint32
+}
 
 type Profile struct{ FPS, Quality, Size int }
 
-var Profiles = []Profile{{10, 85, 512}, {10, 80, 512}, {8, 80, 512}, {8, 75, 512}, {8, 70, 512}, {8, 75, 448}, {8, 70, 448}, {6, 70, 512}, {6, 60, 448}, {5, 60, 384}, {5, 50, 384}, {4, 50, 320}}
-
-// SpeedFactor acelera los videos que pasan de 10,5 s para que entren en 10 s.
-func SpeedFactor(durationSec float64) float64 {
-	if durationSec > MaxDurationSec+0.5 {
-		return durationSec / MaxDurationSec
-	}
-	return 1
+// Profiles prioriza fluidez a 30 fps con buena calidad (512 px); si un video largo/complejo
+// supera los 500 KB, baja primero los fps manteniendo buena nitidez antes de reducir calidad o escala.
+var Profiles = []Profile{
+	{30, 80, 512}, {30, 70, 512}, {30, 60, 512},
+	{24, 70, 512}, {24, 60, 512},
+	{20, 70, 512}, {20, 60, 448},
+	{15, 70, 512}, {15, 60, 448}, {15, 55, 384},
+	{12, 60, 448}, {12, 50, 384},
+	{10, 60, 448}, {10, 50, 384},
+	{8, 55, 384}, {6, 50, 384}, {4, 45, 320},
 }
 
-var durRe = regexp.MustCompile(`Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)`)
+var (
+	durRe         = regexp.MustCompile(`Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)`)
+	audioStreamRe = regexp.MustCompile(`(?m)Stream #\d+:\d+.*:\s*Audio:`)
+)
+
+// HasAudio indica si la salida de inspección de ffmpeg reporta al menos una pista de audio.
+func HasAudio(info string) bool {
+	return audioStreamRe.MatchString(info)
+}
 
 // ParseDuration lee "Duration: HH:MM:SS.ss" de la salida de ffmpeg.
 func ParseDuration(s string) (float64, bool) {
@@ -53,81 +67,117 @@ func run(ctx context.Context, ff string, args ...string) ([]byte, error) {
 	return out.Bytes(), err
 }
 
-// FromVideo convierte un video/gif en un webp animado de ≤ 500 KB.
+// FromVideo convierte un video/gif en un webp animado de ≤ 500 KB (sin audio).
 func (m *Maker) FromVideo(ctx context.Context, data []byte) ([]byte, error) {
+	res, err := m.FromVideoWithAudio(ctx, data, false)
+	return res.WebP, err
+}
+
+// FromVideoWithAudio convierte un video/gif en un webp animado de ≤ 500 KB y, si withAudio es true
+// y el archivo trae pista de audio, extrae también el audio en OGG/Opus (hasta 10 s).
+func (m *Maker) FromVideoWithAudio(ctx context.Context, data []byte, withAudio bool) (Result, error) {
 	select {
 	case videoSem <- struct{}{}:
 		defer func() { <-videoSem }()
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return Result{}, ctx.Err()
 	}
 	ff, err := m.ensureFFmpeg(ctx)
 	if err != nil {
-		return nil, err
+		return Result{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, ConvertTimeout) // el plazo corre recién después de tener ffmpeg
 	defer cancel()
 	dir, err := os.MkdirTemp("", "avisador-stk-")
 	if err != nil {
-		return nil, err
+		return Result{}, err
 	}
 	defer os.RemoveAll(dir)
 	in := filepath.Join(dir, "in.bin")
 	if err := os.WriteFile(in, data, 0o600); err != nil {
-		return nil, err
+		return Result{}, err
 	}
 	info, _ := run(ctx, ff, "-i", in) // sale con error por no tener salida; solo interesa stderr
-	dur, _ := ParseDuration(string(info))
-	speed := SpeedFactor(dur)
+	infoStr := string(info)
+	dur, _ := ParseDuration(infoStr)
+	var webpOut []byte
 	for _, p := range Profiles {
-		out, err := encodeProfile(ctx, ff, in, dir, speed, p)
+		out, err := encodeProfile(ctx, ff, in, dir, p)
 		if err != nil {
 			if ctx.Err() != nil {
-				return nil, ctx.Err()
+				return Result{}, ctx.Err()
 			}
-			return nil, err
+			return Result{}, err
 		}
 		if len(out) <= MaxVideoSize {
-			return out, nil
+			webpOut = out
+			break
 		}
 	}
-	return nil, errors.New("el video no entra en 500 KB")
+	if webpOut == nil {
+		return Result{}, errors.New("el video no entra en 500 KB")
+	}
+	res := Result{WebP: webpOut}
+	if withAudio && HasAudio(infoStr) {
+		audio, secs, err := extractAudio(ctx, ff, in, dir, dur)
+		if err != nil {
+			if ctx.Err() != nil {
+				return Result{}, ctx.Err()
+			}
+			return Result{}, err
+		}
+		res.Audio = audio
+		res.AudioSeconds = secs
+	}
+	return res, nil
 }
 
-func encodeProfile(ctx context.Context, ff, in, dir string, speed float64, p Profile) ([]byte, error) {
-	frames := filepath.Join(dir, "f")
-	if err := os.MkdirAll(frames, 0o755); err != nil {
-		return nil, err
+func extractAudio(ctx context.Context, ff, in, dir string, dur float64) ([]byte, uint32, error) {
+	outPath := filepath.Join(dir, "audio.ogg")
+	args := []string{"-y", "-i", in, "-vn",
+		"-t", strconv.FormatFloat(MaxDurationSec, 'f', -1, 64),
+		"-c:a", "libopus", "-b:a", "48k", "-ac", "1", "-ar", "48000", "-application", "audio", outPath}
+	if msg, err := run(ctx, ff, args...); err != nil {
+		return nil, 0, fmt.Errorf("ffmpeg audio: %v: %s", err, tail(msg))
 	}
-	defer os.RemoveAll(frames)
-	vf := fmt.Sprintf("setpts=PTS/%.4f,fps=%d,scale=%d:%d:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000", speed, p.FPS, p.Size, p.Size)
-	if msg, err := run(ctx, ff, "-y", "-i", in, "-vf", vf, "-t", "10", "-an", filepath.Join(frames, "%04d.png")); err != nil {
+	audio, err := os.ReadFile(outPath)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(audio) == 0 {
+		return nil, 0, nil
+	}
+	effDur := dur
+	if effDur <= 0 {
+		if ainfo, _ := run(ctx, ff, "-i", outPath); len(ainfo) > 0 {
+			effDur, _ = ParseDuration(string(ainfo))
+		}
+	}
+	if effDur > MaxDurationSec {
+		effDur = MaxDurationSec
+	}
+	secs := uint32(math.Ceil(effDur))
+	if secs == 0 {
+		secs = 1
+	}
+	return audio, secs, nil
+}
+
+func encodeProfile(ctx context.Context, ff, in, dir string, p Profile) ([]byte, error) {
+	outPath := filepath.Join(dir, "out.webp")
+	vf := fmt.Sprintf("setpts=PTS-STARTPTS,fps=%d,scale=%d:%d:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000", p.FPS, p.Size, p.Size)
+	if msg, err := run(ctx, ff, "-y", "-i", in, "-vf", vf, "-fps_mode", "cfr", "-t", strconv.FormatFloat(MaxDurationSec, 'f', -1, 64), "-an",
+		"-c:v", "libwebp_anim", "-loop", "0", "-q:v", strconv.Itoa(p.Quality), "-compression_level", "4", outPath); err != nil {
 		return nil, fmt.Errorf("ffmpeg: %v: %s", err, tail(msg))
 	}
-	names, _ := filepath.Glob(filepath.Join(frames, "*.png"))
-	if len(names) == 0 {
-		return nil, errors.New("ffmpeg no produjo cuadros")
-	}
-	sort.Strings(names)
-	anim := &webp.WEBP{}
-	for _, n := range names {
-		f, err := os.Open(n)
-		if err != nil {
-			return nil, err
-		}
-		img, err := png.Decode(f)
-		f.Close()
-		if err != nil {
-			return nil, err
-		}
-		anim.Image = append(anim.Image, image.Image(img))
-		anim.Delay = append(anim.Delay, 1000/p.FPS)
-	}
-	var out bytes.Buffer
-	if err := webp.EncodeAll(&out, anim, webp.Options{Quality: p.Quality}); err != nil {
+	out, err := os.ReadFile(outPath)
+	if err != nil {
 		return nil, err
 	}
-	return out.Bytes(), nil
+	if len(out) == 0 {
+		return nil, errors.New("ffmpeg no produjo el sticker")
+	}
+	return out, nil
 }
 
 func tail(b []byte) string {

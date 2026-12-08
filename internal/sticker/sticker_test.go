@@ -22,15 +22,6 @@ import (
 	"github.com/gen2brain/webp"
 )
 
-func TestSpeedFactor(t *testing.T) {
-	if sticker.SpeedFactor(10.4) != 1 || sticker.SpeedFactor(0) != 1 {
-		t.Fatal()
-	}
-	if f := sticker.SpeedFactor(20); f != 2 {
-		t.Fatal(f)
-	}
-}
-
 func TestParseDuration(t *testing.T) {
 	d, ok := sticker.ParseDuration("  Duration: 00:01:02.50, start: 0")
 	if !ok || d != 62.5 {
@@ -38,6 +29,15 @@ func TestParseDuration(t *testing.T) {
 	}
 	if _, ok := sticker.ParseDuration("nada"); ok {
 		t.Fatal()
+	}
+}
+
+func TestHasAudio(t *testing.T) {
+	if !sticker.HasAudio("  Stream #0:1[0x2](und): Audio: aac (LC), 44100 Hz, stereo") {
+		t.Fatal("debía detectar pista de audio")
+	}
+	if sticker.HasAudio("  Stream #0:0[0x1](und): Video: h264, yuv420p") {
+		t.Fatal("no debía detectar audio en video mudo")
 	}
 }
 
@@ -105,6 +105,43 @@ func TestFromVideo(t *testing.T) {
 		t.Fatal(err, len(anim.Image))
 	}
 	t.Logf("webp animado: %d bytes, %d cuadros", len(out), len(anim.Image))
+}
+
+func TestFromVideoWithAudio(t *testing.T) {
+	ff := os.Getenv("AVISADOR_FFMPEG")
+	if ff == "" {
+		t.Skip("AVISADOR_FFMPEG no definido")
+	}
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in_audio.mp4")
+	gen := exec.Command(ff, "-hide_banner", "-loglevel", "error",
+		"-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=15",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+		"-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", in)
+	if out, err := gen.CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	data, err := os.ReadFile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &sticker.Maker{BinDir: filepath.Dir(ff)}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	res, err := m.FromVideoWithAudio(ctx, data, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.WebP) == 0 || len(res.WebP) > sticker.MaxVideoSize {
+		t.Fatalf("webp inesperado: %d bytes", len(res.WebP))
+	}
+	if len(res.Audio) < 4 || string(res.Audio[:4]) != "OggS" {
+		t.Fatalf("audio no es OGG/Opus: %d bytes", len(res.Audio))
+	}
+	if res.AudioSeconds < 2 || res.AudioSeconds > 4 {
+		t.Fatalf("duración inesperada: %d s", res.AudioSeconds)
+	}
+	t.Logf("sticker con sonido: webp %d bytes, audio %d bytes (%d s)", len(res.WebP), len(res.Audio), res.AudioSeconds)
 }
 
 func TestFromImageRejectsHugeDimensions(t *testing.T) {

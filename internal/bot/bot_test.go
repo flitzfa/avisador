@@ -13,14 +13,15 @@ import (
 
 	"avisador/internal/actions"
 	"avisador/internal/bot"
+	"avisador/internal/sticker"
 	"avisador/internal/store"
 	"avisador/internal/wa"
 )
 
 type panicStk struct{}
 
-func (panicStk) FromImage([]byte) ([]byte, error)                  { panic("boom") }
-func (panicStk) FromVideo(context.Context, []byte) ([]byte, error) { panic("boom") }
+func (panicStk) FromImage([]byte) ([]byte, error)                                       { panic("boom") }
+func (panicStk) FromVideoWithAudio(context.Context, []byte, bool) (sticker.Result, error) { panic("boom") }
 
 type env struct {
 	st *store.Store
@@ -281,8 +282,15 @@ func TestScopeBestMatchSilences(t *testing.T) {
 
 type okStk struct{}
 
-func (okStk) FromImage([]byte) ([]byte, error)                  { return []byte("img"), nil }
-func (okStk) FromVideo(context.Context, []byte) ([]byte, error) { return []byte("vid"), nil }
+func (okStk) FromImage([]byte) ([]byte, error) { return []byte("img"), nil }
+func (okStk) FromVideoWithAudio(_ context.Context, _ []byte, withAudio bool) (sticker.Result, error) {
+	res := sticker.Result{WebP: []byte("vid")}
+	if withAudio {
+		res.Audio = []byte("ogg")
+		res.AudioSeconds = 2
+	}
+	return res, nil
+}
 
 func TestStickerReplies(t *testing.T) {
 	e := newEnv(t, okStk{})
@@ -299,7 +307,7 @@ func TestStickerReplies(t *testing.T) {
 	}
 	send(wa.MediaImage)
 	send(wa.MediaVideo)
-	var plain, anim int
+	var plain, anim, withAudio int
 	var texts []string
 	for _, s := range e.fk.SentSnapshot() {
 		switch s.Kind {
@@ -307,12 +315,15 @@ func TestStickerReplies(t *testing.T) {
 			plain++
 		case "sticker-animated":
 			anim++
+			if len(s.Audio) > 0 && s.AudioSeconds == 2 {
+				withAudio++
+			}
 		case "text":
 			texts = append(texts, s.Text)
 		}
 	}
-	if plain != 1 || anim != 1 || len(texts) != 2 || !strings.Contains(texts[1], "Haciendo el sticker") {
-		t.Fatal(plain, anim, texts)
+	if plain != 1 || anim != 1 || withAudio != 1 || len(texts) != 2 || !strings.Contains(texts[1], "Haciendo el sticker") {
+		t.Fatal(plain, anim, withAudio, texts)
 	}
 	e.fk.Media = make([]byte, 64<<20+1)
 	send(wa.MediaImage)
